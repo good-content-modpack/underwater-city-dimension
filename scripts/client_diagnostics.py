@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Exact native 1.20.1 startup asset diagnostics, never runtime warning waivers."""
+"""Evidence-bound native startup warning labels, not correctness exemptions.
+
+Missing/repeated groups keep their observations but do not acquire a verified label.
+The runtime diagnostic gate independently blocks errors and actual failed operations.
+"""
 from collections import Counter
 import hashlib
 import json
@@ -48,6 +52,7 @@ def asset_classifications(text, baseline_verified):
     counts=Counter(value for _,value in parsed)
     accepted={}
     if baseline_verified:
+        # This count is an evidence predicate for the label, NOT a warning quota.
         # The two registered empty vanilla events form one exact complete group.
         if all(counts[message]==1 for message in MESSAGES[:2]):
             for index,value in parsed:

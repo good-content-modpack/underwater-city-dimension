@@ -15,7 +15,11 @@ class PinnedStartupDiagnostics(unittest.TestCase):
     def test_complete_pinned_startup_groups_only(self):
         for group in optional_groups():
             text='\n'.join(map(line,group))
-            self.assertEqual(len(group),len(classified_lines(text,True)))
+            accepted = classified_lines(text, True)
+            self.assertEqual(sum(value[0] == 'WARN' for value in group), len(accepted))
+            self.assertTrue(all('/WARN]' in text.splitlines()[index-1] for index in accepted))
+            summary = text + '\nAll 8 required tests passed :)\n'
+            self.assertEqual(any(value[0] == 'ERROR' for value in group), bool(findings(summary, 8, accepted)))
     def test_partial_repeat_other_target_logger_and_runtime_fail(self):
         group=optional_groups()[1]; text='\n'.join(map(line,group))
         for invalid in (line(group[0]),text+'\n'+line(group[0]),text.replace('OptionInstance','UnknownClientClass'),text.replace('main/ERROR','Server thread/ERROR'),'Started game test server\n'+text):
@@ -36,8 +40,23 @@ class PinnedStartupDiagnostics(unittest.TestCase):
         text='\n'.join(line(v) for group in optional_groups() for v in group)
         classifications=classified_lines(text,True)
         self.assertTrue(findings(text,8,classifications))
-        for diagnostic in ('Tried to load a DUMMY block entity','Can\'t keep up!','Unexpected registry error'):
+        for diagnostic in ('Tried to load a DUMMY block entity','Failed to load registry','Unexpected registry error'):
             full=text+'\nAll 8 required tests passed :)\n'+f'[00:00:05] [Server thread/WARN] [runtime/]: {diagnostic}'
             self.assertTrue(findings(full,8,classified_lines(full,True)))
+
+    def test_warning_group_provenance_labels_never_waive_an_error(self):
+        group = optional_groups()[1]
+        text = '\n'.join(map(line, group))
+        accepted = classified_lines(text, True)
+        self.assertNotIn(1, accepted)
+        self.assertTrue(findings(text + '\nAll 8 required tests passed :)', 8, accepted))
+        warning_group = optional_groups()[0]
+        warning_text = '\n'.join(map(line, warning_group))
+        for text in (warning_text, warning_text + '\n' + warning_text,
+                     warning_text.replace('mixin/', 'other/')):
+            self.assertEqual([], findings(text + '\nAll 8 required tests passed :)', 8,
+                                          classified_lines(text, True)))
+        self.assertEqual({}, classified_lines(warning_text, False))
+        self.assertEqual({}, classified_lines(warning_text + '\n' + warning_text, True))
 
 if __name__=='__main__': unittest.main()

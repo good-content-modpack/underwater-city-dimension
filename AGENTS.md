@@ -14,5 +14,7 @@ Do not modify or deploy into the main modpack. No unrelated mod builds.
 - Standalone Prism-compatible review packaging and extracted-payload native tests are authorized; operating/modifying Prism is not required. Preserve scripts/package_prism.py unchanged.
 
 Generated roots: build/, planner/build/, .gradle/, run/, and /home/dev/workspace_artifacts/reviews/abyssal-mvp/.
-Register task boundaries before verification and dispose only owned idle outputs at handoff.
+Register task boundaries before verification; finish closes activity and deletes nothing.
+Retain outputs across handoffs by default; purge follows the separately gated
+[shared retention policy](../../better-content-modpack/docs/policies/generated-data.md).
 Use the wrapper and isolated Gradle user home. No global cache warming.

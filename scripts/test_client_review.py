@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Classifier/parser contracts only; no claim of native gameplay acceptance."""
 import unittest
+from unittest.mock import patch
+import verify_client_review as review
 from client_diagnostics import MESSAGES, asset_classifications
 from verify_client_review import findings
 from review_client import deadline_exceeded
@@ -32,6 +34,30 @@ class ClientReviewContracts(unittest.TestCase):
 
     def test_unknown_diagnostic_blocks(self):
         self.assertTrue(findings(captures()+'\n[01:02:03] [Render thread/ERROR] [native/]: unexpected'))
+
+    def test_unknown_and_repeated_warns_keep_complete_native_witnesses_required(self):
+        warning = '\n[01:02:03] [Render thread/WARN] [native/]: unknown'
+        self.assertEqual([], findings(captures() + warning * 20))
+        self.assertTrue(findings(captures() + warning.replace('unknown', 'Failed to load chunk')))
+        self.assertTrue(findings(captures().replace('scene=7 ', 'scene=6 ') + warning))
+        for item in MESSAGES:
+            changed = [('ERROR', item[1], item[2])]
+            text = records(changed)
+            self.assertEqual({}, asset_classifications(text, True))
+            self.assertTrue(findings(captures() + '\n' + text, {len(captures().splitlines())+1: 'claimed benign'}))
+
+    def test_console_warning_count_non_gating_and_errors_still_block(self):
+        identity = 'Prototype source input SHA-256: ' + 'a' * 64 + '\n'
+        warning = '2026-10-17 12:00:00,000 main WARN unknown console diagnostic\n[ALSOFT] (WW) optional device\n'
+        for severity in ('WARN', 'ERROR'):
+            console = identity + warning.replace(' WARN ', f' {severity} ') * 20
+            def read(path, *args, **kwargs):
+                return captures() if path.name == 'latest.log' else console if path.name == 'review-client.log' else identity
+            with patch('pathlib.Path.read_text', read), patch.object(review, 'classifications', return_value={}), patch('builtins.print'):
+                if severity == 'ERROR':
+                    with self.assertRaises(RuntimeError): review.verify()
+                else:
+                    review.verify()
 
     def test_verified_exact_startup_assets(self):
         self.assertEqual(3,len(asset_classifications(records(MESSAGES),True)))

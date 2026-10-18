@@ -94,6 +94,9 @@ tasks.withType<JavaCompile>().configureEach { options.release.set(17) }
 tasks.named<Jar>("jar") {
     finalizedBy("reobfJar")
 }
+val dependencyVerificationContracts by tasks.registering(Exec::class) {
+    commandLine("python3", "-B", "scripts/test_dependency_verification.py")
+}
 val scriptContracts by tasks.registering(Exec::class) {
     commandLine("python3", "-B", "scripts/test_runtime_log.py")
 }
@@ -119,7 +122,7 @@ val verifyCoverage by tasks.registering(Exec::class) {
     group="verification"
     commandLine("python3", "-B", "scripts/check_completeness.py")
 }
-tasks.register("verifyFast") { group="verification"; dependsOn("classes", ":planner:check", scriptContracts, completenessContracts, startupDiagnosticContracts, restartContracts, clientReviewContracts, generationCorpusContracts, traversalContracts) }
+tasks.register("verifyFast") { group="verification"; dependsOn("classes", ":planner:check", dependencyVerificationContracts, scriptContracts, completenessContracts, startupDiagnosticContracts, restartContracts, clientReviewContracts, generationCorpusContracts, traversalContracts) }
 val prepareHarness by tasks.registering(Exec::class) {
     commandLine("python3", "-B", "scripts/prepare_harness.py", profile, restartPhase, fixtureSeed)
 }

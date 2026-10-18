@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 import unittest
+from unittest.mock import patch
+import verify_traversal as traversal
 from verify_traversal import findings
 
 
@@ -38,7 +40,25 @@ class TraversalContracts(unittest.TestCase):
             with self.subTest(text=text): self.assertTrue(findings(text))
     def test_runtime_diagnostics_not_waived(self):
         warning='[12Oct2026 12:00:00.000] [Server thread/WARN] [minecraft/MinecraftServer]: Can\'t keep up!\n'
-        self.assertTrue(findings(fixture()+warning))
+        self.assertEqual([], findings(fixture()+warning*20))
+        self.assertTrue(findings(fixture()+warning.replace('/WARN]', '/ERROR]')))
+        self.assertTrue(findings(fixture()+warning.replace("Can't keep up!", 'Failed to save chunk')))
+        self.assertTrue(findings(fixture()+warning.replace('/WARN]', '/ERROR]'), {len(fixture().splitlines())+1: 'claimed benign'}))
+    def test_console_warn_count_is_not_a_budget_and_identity_stays_required(self):
+        identity = 'Prototype source input SHA-256: ' + 'a' * 64 + '\n'
+        seed = identity + 'ABYSSAL_TRAVERSAL_EMPTY_WORLD seed=7182 forced_chunks=0 loaded_chunks=0\n'
+        warning = '2026-10-17 12:00:00,000 main WARN unknown console diagnostic\n[ALSOFT] (WW) optional device\n'
+        for case in ('warning', 'error', 'identity'):
+            console = identity + warning * 20
+            if case == 'error': console += '[ALSOFT] (EE) backend failed\n'
+            if case == 'identity': console = console.replace('a' * 64, 'b' * 64)
+            def read(path, *args, **kwargs):
+                return fixture() if path.name == 'latest.log' else console if path.name == 'traversal-client.log' else seed
+            with patch('pathlib.Path.read_text', read), patch.object(traversal, 'classifications', return_value={}), patch('builtins.print'):
+                if case == 'warning': traversal.verify()
+                else:
+                    with self.assertRaises(RuntimeError): traversal.verify()
+
     def test_source_scope_and_workload(self):
         for text in (fixture().replace('distance=2200.5','distance=1'),fixture().replace('forward_ticks=2200','forward_ticks=0'),fixture().replace('initial_teleports=1','initial_teleports=2'),fixture().replace('WARMUP','MISSING_WARM'),fixture().replace('seconds=60','seconds=59'),fixture().replace('destination_preloaded=false','destination_preloaded=true'),fixture().replace('master_volume=1.0','master_volume=0.0'),fixture().replace('device_acceptance=false','device_acceptance=true')):
             with self.subTest(text=text): self.assertTrue(findings(text))

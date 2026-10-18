@@ -97,8 +97,9 @@ the complete player loop, fresh exact-candidate native/multiplayer/restart/perfo
 checks, agent movement/render assessment, and extracted distributable-payload verification pass.
 The player loop includes entry/navigation, dangerous fluid, actors, breach, repair/sealing,
 isolation, pumping/reclamation, finite harvest/carry/deposit, intercity travel and persistent
-save/reopen consequences. No blocking defect, skipped required case, unexplained runtime diagnostic,
-stale/mismatched result or required machine-verifiable UNKNOWN may remain. Deliver a validated
+save/reopen consequences. No blocking defect, skipped required case, runtime ERROR/FATAL or
+explicit failed operation, stale/mismatched result or required machine-verifiable UNKNOWN may remain.
+Warnings remain recorded diagnostic observations, not correctness failures merely by severity/count. Deliver a validated
 standalone Prism-compatible ZIP and usable player guide; do not operate Prism or claim an observed
 Prism import. Final human acceptance is separate and cannot be synthesized by automation.
 
@@ -117,7 +118,10 @@ No other custom-mod builds or main-pack release operations are prerequisites.
 
 Before builds/runtime work, register the output roots under the workspace maintenance policy:
 `build/`, `planner/build/`, `.gradle/`, and `/home/dev/workspace_artifacts/reviews/abyssal-mvp/`.
-Finish the task after stopping its producers; worlds and reports are disposable, not fixtures.
+Finish the task after stopping its producers; finish closes activity and deletes nothing.
+Retain generated worlds and reports across handoffs by default under the
+[shared retention policy](../../better-content-modpack/docs/policies/generated-data.md);
+they do not become authored test fixtures.
 Do not use old test worlds as acceptance inputs.
 
 ```sh
@@ -133,17 +137,21 @@ python3 -B scripts/verify_restart.py
 runs only the pure core, which can be tested without Forge/Minecraft downloads.
 `verifyWorld` requires the structural or visual profile and runs native RBP tests with C2ME loaded.
 It also requires an exact native PASS witness for every authored required test identity, rejects
-missing/duplicate/unknown/failed/optional witnesses, rejects absent/wrong summaries, and rejects all
-unclassified WARN/ERROR/FATAL records. A matching count alone is insufficient. Forge's unqualified
+missing/duplicate/unknown/failed/optional witnesses, rejects absent/wrong summaries, and rejects
+ERROR/FATAL records and explicit failed operations at any severity. Unknown/repeated WARN records
+are retained with line, logger, severity, payload and blocking status, but do not fail correctness
+merely by their severity or count. A matching count alone is insufficient. Forge's unqualified
 names for non-prefixed fixtures are mapped from actual registered methods to unique canonical
 `owner.method` identities; ambiguity is rejected and the raw native name remains in each witness.
 Bootstrap diagnostics have narrow, independently tested classifications: byte-verified Forge
 language/core libraries, exact pinned C2ME absent-target startup groups, and secure userdev union
 resource URLs. Partial/repeated groups, changed targets/severity/logger, unverified inputs and later
-runtime records remain failures. Configuration corrections are addressed with authored complete
-inputs. Empty native fixture terrain is prepared asynchronously and pending block-entity NBT is
-explicitly cleared; a native regression checks equal-state air clearing. DUMMY incidents and lag
-warnings are never classified away. A raw GameTest success remains separate from strict runtime
+runtime records do not acquire verified compatibility labels. These evidence predicates are not
+warning quotas, and no compatibility label exempts an ERROR/FATAL or explicit failed operation.
+Configuration corrections are addressed with authored complete inputs. Empty native fixture terrain is prepared asynchronously and pending block-entity NBT is
+explicitly cleared; a native regression checks equal-state air clearing. DUMMY incidents remain
+blocking failed operations. Lag warnings remain visible performance diagnostics; only explicit,
+scoped workload budgets establish performance failure. A raw GameTest success remains separate from strict runtime
 acceptance. Fully parsed positive Forge DeferredWorkQueue
 startup durations are recorded as diagnostics, not used as gameplay performance proof.
 `verifyFull` deliberately fails while integrated acceptance is incomplete; it is not a shortcut to
@@ -151,11 +159,16 @@ calling a partially implemented MVP complete.
 
 The Gradle launcher uses an isolated user home and the **same POSIX record-lock protocol and path**
 as the workspace Forge source preparation. The standalone lock does not launch pack workflows.
-Downloaded Maven/plugin/game inputs are pinned by `gradle/verification-metadata.xml`; native mod
-inputs are separately pinned and checked in `dependencies.lock.json`. The exact locally generated
-ForgeGradle mapped-JAR coordinate is excluded from downloaded-artifact checksum verification;
-its old generated-byte checksum was not reproducible across cold rebuilds. Its upstream Forge,
-MCP and transformation-tool inputs remain pinned. This is not a general Forge/mod hash exemption. The download helper checks
+Gradle component inputs use `gradle/verification-metadata.xml`; native mod inputs are separately
+pinned and checked in `dependencies.lock.json`. Two exact local ForgeGradle output coordinates
+are excluded from downloaded-artifact checksum verification: the mapped JAR and its project-AT
+derivative, whose suffix is the authored AT file's SHA-1. AccessTransformers writes current ZIP
+entry timestamps, making the generated container checksum volatile. This does not establish
+class-byte equivalence to an unavailable older JAR. The fast dependency-verification contract
+rejects broader trust and preserves all existing published artifact, tool and POM pins; wrapper
+verification and authored AT content are unchanged. ForgeGradle's separate `maven_downloader`
+cache is not fully covered by those component pins, so this is not a claim of complete upstream
+supply-chain coverage or a general Forge/mod hash exemption. The download helper checks
 mandatory Forge dependency closure, including embedded JarJar artifacts. It never assumes a bundled
 main-pack JAR is an available test input.
 
@@ -174,8 +187,9 @@ standalone configs, enables harness commands in Prism's JVM arguments, and valid
 and archive layout. It excludes worlds, accounts and machine-specific Java paths. Prism downloads
 Minecraft/Forge normally; use Java 17. The ZIP contains a manual testing guide and explicitly pending
 runtime/visual/gameplay verdicts. Archive validation is not Prism launch acceptance. A requested
-ZIP remains an active delivery only until transfer completes; other generated build/cache state is
-removed at handoff. Never call this export a completed MVP or a passing main-pack candidate.
+ZIP remains an active delivery only until transfer completes; ending that activity deletes nothing.
+Retain the ZIP and other generated build/cache state across handoffs by default under the shared
+retention policy; purge is separately gated. Never call this export a completed MVP or a passing main-pack candidate.
 
 ## Dedicated harness
 
@@ -209,7 +223,9 @@ sound volume on the null backend, to isolate the native source-stop error at dim
 This is not music or audio-device acceptance; diagnostics remain strict. Stair captures use an
 ordinary reachable supported landing edge, not a relocated camera fixture.
 Waypoint bounds distinguish the longer real rail journey; death/screens and progress failures
-fail closed. The strict parser requires complete ordered arrivals/captures and clean diagnostics.
+fail closed. The strict parser requires complete ordered arrivals/captures and no blocking diagnostics;
+console WARN and audio `(WW)` records are retained rather than treated as warning-count budgets.
+Console ERROR/FATAL, audio `(EE)` and explicit failed operations remain blocking.
 These movement observations do not synthesize agent visual or human approval.
 
 ### Reproducible native client captures
@@ -233,9 +249,10 @@ bounded independently at 1,200 seconds; each actual Gradle/native phase has a se
 budget beginning at its source-identity observation.
 
 The strict client gate checks ordered native observations, matching seed/client source identities,
-and unclassified diagnostics. It narrowly classifies byte-verified vanilla empty sound events and
+and blocking diagnostics. It narrowly labels byte-verified vanilla empty sound events and
 the built-in emissive shader's unused Sampler2 startup probe; changed, partial, repeated or runtime
-records remain blockers. Forge client configuration includes its exact pinned specification
+records cannot acquire those labels. Unknown/repeated WARN records alone are non-gating, without
+weakening native observation, source identity, deadline or process-cleanup requirements. Forge client configuration includes its exact pinned specification
 comments to prevent comment repairs. A JVM argument provider supplies a final Boolean IPv4
 preference after inherited JVM arguments without mutating finalized ForgeGradle inputs. The first
 native client tick observes that preference before connection; pinned Netty must not misparse

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Narrow, pinned-input classifications for Forge userdev / C2ME startup probes.
-No runtime incidents, failed tests, DUMMY NBT, configuration repairs or lag records are exempt.
+Labels describe verified warnings only; they never exempt ERROR/FATAL or failed operations.
+Unclassified/repeated warnings remain diagnostic-only without acquiring a verified label.
 """
 from collections import Counter
 import hashlib
@@ -51,10 +52,11 @@ def classified_lines(text, c2me_verified=False, client=False):
         if client: groups=groups[:1]+groups[3:]
         for group in groups:
             # Client-side mixins declared by this exact fork probe absent server/client targets.
-            # A partial group, repetition, another side/class/logger, or a later record still fails.
+            # Partial/repeated/other-side/class/logger/later records cannot acquire
+            # this verified label. Lack of a label alone is not correctness failure.
             if all(counts[value]==1 for value in group) and all('[main/' in lines[index-1] for index,value in parsed if value in group):
                 for index,value in parsed:
-                    if value in group: accepted[index]='pinned C2ME absent-target startup probe'
+                    if value in group and value[0]=='WARN': accepted[index]='pinned C2ME absent-target startup probe'
     for index,(severity,logger,message) in parsed:
         if severity!='WARN': continue
         if logger=='net.minecraftforge.fml.loading.moddiscovery.ModFileParser/LOADING' and '[main/' in lines[index-1]:

@@ -14,7 +14,8 @@ BASE = Path('/home/dev/workspace_artifacts/reviews/abyssal-mvp/tmp')
 class RestartContracts(unittest.TestCase):
     def exercise(self, changed_source=False, changed_marker=False):
         BASE.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=BASE) as directory:
+        # Retain the unique synthetic fixture on success and failure; no teardown purge.
+        with contextlib.nullcontext(tempfile.mkdtemp(dir=BASE)) as directory:
             out = Path(directory)
             marker = out / 'marker.dat'
             marker.write_bytes(b'historical marker')
@@ -31,6 +32,23 @@ class RestartContracts(unittest.TestCase):
             with patch.object(driver, 'OUT', out), patch.object(driver, 'MARKER', marker), patch.object(driver, 'run', run), contextlib.redirect_stdout(io.StringIO()):
                 driver.main()
             self.assertEqual(['write', 'read'], phases)
+
+    def test_fixture_retained_on_success_and_failure(self):
+        made = []
+        create = tempfile.mkdtemp
+        def record_fixture(**kwargs):
+            path = create(**kwargs)
+            made.append(Path(path))
+            return path
+        with patch.object(tempfile, 'mkdtemp', side_effect=record_fixture):
+            self.exercise()
+            with self.assertRaisesRegex(RuntimeError, 'candidate changed'):
+                self.exercise(changed_source=True)
+        self.assertEqual(2, len(made))
+        for path in made:
+            self.assertTrue(path.is_dir())
+            self.assertTrue((path / 'marker.dat').is_file())
+            self.assertTrue((path / 'restart-read.log').is_file())
 
     def test_fresh_two_phase_sequence(self):
         self.exercise()
