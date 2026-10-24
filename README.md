@@ -15,12 +15,10 @@ validated native module movement, explicit connection contracts, assembled-world
 connectivity checks, and short representative client smoke tests. This is a design direction,
 not implemented or accepted verification; current traversal tooling is retained as experimental.
 
-## Scope and authority
+## Scope
 
 This repository owns the isolated prototype's implementation, module vocabulary, and test inputs.
-Read [local instructions](AGENTS.md) and the
-[shared documentation authority map](../../better-content-modpack/docs/README.md)
-([online copy](https://github.com/better-content/better-content-modpack/blob/main/docs/README.md)).
+
 Main-pack integration and release authority remain outside this experimental repository.
 
 Experimental Forge 1.20.1 / Java 17 custom mod. **Not installed in Better Content.**
@@ -116,12 +114,7 @@ Installed Java: `$HOME/.sdkman/candidates/java/17.0.16-tem` (see workspace SDK i
 The checked-in Gradle 8.8 wrapper verifies its distribution hash; Forge is pinned to 47.4.13.
 No other custom-mod builds or main-pack release operations are prerequisites.
 
-Before builds/runtime work, register the output roots under the workspace maintenance policy:
-`build/`, `planner/build/`, `.gradle/`, and `/home/dev/workspace_artifacts/reviews/abyssal-mvp/`.
-Finish the task after stopping its producers; finish closes activity and deletes nothing.
-Retain generated worlds and reports across handoffs by default under the
-[shared retention policy](../../better-content-modpack/docs/policies/generated-data.md);
-they do not become authored test fixtures.
+
 Do not use old test worlds as acceptance inputs.
 
 ```sh
@@ -186,10 +179,7 @@ The helper requires successful `reobfJar`, bundles the three pinned structural d
 standalone configs, enables harness commands in Prism's JVM arguments, and validates member hashes
 and archive layout. It excludes worlds, accounts and machine-specific Java paths. Prism downloads
 Minecraft/Forge normally; use Java 17. The ZIP contains a manual testing guide and explicitly pending
-runtime/visual/gameplay verdicts. Archive validation is not Prism launch acceptance. A requested
-ZIP remains an active delivery only until transfer completes; ending that activity deletes nothing.
-Retain the ZIP and other generated build/cache state across handoffs by default under the shared
-retention policy; purge is separately gated. Never call this export a completed MVP or a passing main-pack candidate.
+runtime/visual/gameplay verdicts. Archive validation is not Prism launch acceptance. Never call this export a completed MVP or a passing main-pack candidate.
 
 ## Dedicated harness
 
