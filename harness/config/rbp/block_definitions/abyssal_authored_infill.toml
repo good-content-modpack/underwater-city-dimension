@@ -1,0 +1,28 @@
+# Exact authored-profile full cubes. Native palette preflight must succeed before placement.
+# Non-load-bearing finishes and backed signage/infill, never an immunity or unknown-block rule.
+Blocks = ["createdeco:industrial_iron_sheet_metal", "createdeco:pearl_bricks", "createdeco:mossy_pearl_bricks", "createdeco:industrial_iron_window", "immersive_weathering:waxed_rusted_plate_iron", "immersive_weathering:mossy_bricks", "immersive_weathering:cracked_bricks", "minecraft:yellow_concrete", "minecraft:cyan_concrete", "minecraft:brown_terracotta"]
+
+[Physics]
+SupportStrength = 12000.0
+BeamStrength = 0.5
+Mass = 150.0
+CanHang = false
+CanAttach = true
+CanAttachDiagonally = false
+SlideChance = 0.5
+PlacementSlideModifier = 0.0
+EntityDamageScale = 1.0
+BreaksOnFalling = true
+Strength = 12000.0
+FloatsOnLiquid = false
+
+[Physics.ExtendedCollisionBounds]
+Up = false
+Down = false
+North = false
+East = false
+South = false
+West = false
+
+[ChunkAnalysis]
+Enabled = true

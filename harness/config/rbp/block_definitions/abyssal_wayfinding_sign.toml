@@ -1,0 +1,28 @@
+# Explicit finite definition for actual readable vanilla wall-sign wayfinding.
+# This is not a physics exemption: signs require real backing and native persistence tests.
+Blocks = ["minecraft:oak_wall_sign"]
+
+[Physics]
+    SupportStrength = 5000
+    BeamStrength = 0.0
+    Mass = 10.0
+    CanHang = false
+    CanAttach = true
+    CanAttachDiagonally = false
+    SlideChance = 0.5
+    PlacementSlideModifier = 0.0
+    EntityDamageScale = 1.0
+    BreaksOnFalling = true
+    Strength = 5000
+    FloatsOnLiquid = false
+
+    [Physics.ExtendedCollisionBounds]
+        Up = false
+        Down = false
+        North = false
+        East = false
+        South = false
+        West = false
+
+[ChunkAnalysis]
+    Enabled = true

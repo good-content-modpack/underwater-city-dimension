@@ -25,7 +25,7 @@ import net.minecraft.world.level.levelgen.blending.Blender;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
 
 /** Writes its own chunk only. Runtime changes are never rebuilt on chunk load. */
-public final class AbyssalChunkGenerator extends ChunkGenerator {
+public class AbyssalChunkGenerator extends ChunkGenerator {
     public static final Codec<AbyssalChunkGenerator> CODEC=RecordCodecBuilder.create(i->i.group(
             BiomeSource.CODEC.fieldOf("biome_source").forGetter(AbyssalChunkGenerator::getBiomeSource),
             Codec.INT.fieldOf("generator_version").forGetter(g->CityPlanner.VERSION)
@@ -40,9 +40,13 @@ public final class AbyssalChunkGenerator extends ChunkGenerator {
     @Override public synchronized net.minecraft.world.level.chunk.ChunkGeneratorStructureState createState(
             HolderLookup<StructureSet> structures,RandomState random,long seed) {
         if(seeded!=null && seeded.seed!=seed) throw new IllegalStateException("Generator reused with a different seed");
-        if(seeded==null) seeded=new Seeded(seed,new CityPlanner(seed));
+        if(seeded==null) seeded=new Seeded(seed,createPlanner(seed));
         return super.createState(structures,random,seed);
     }
+    protected CityPlanner createPlanner(long seed) { return new CityPlanner(seed); }
+    protected int plannerVersion() { return CityPlanner.VERSION; }
+    protected BlockState materialState(CityPlanner.Material material) { return CityPalette.state(material); }
+    protected void finishChunk(ChunkAccess chunk,byte[] raster) {}
     public CityPlanner planner() {
         Seeded value=seeded;
         if(value==null) throw new IllegalStateException("Generator used before world-seed initialization");
@@ -50,7 +54,7 @@ public final class AbyssalChunkGenerator extends ChunkGenerator {
     }
     public static BlockState background(int y) {
         if(y==CityPlanner.MIN_Y) return Blocks.BEDROCK.defaultBlockState();
-        if(y<=-48) return Blocks.STONE.defaultBlockState();
+        if(y<=CityPlanner.OCEAN_FLOOR) return Blocks.STONE.defaultBlockState();
         if(y<CityPlanner.SEA) return Blocks.WATER.defaultBlockState();
         return Blocks.AIR.defaultBlockState();
     }
@@ -60,7 +64,7 @@ public final class AbyssalChunkGenerator extends ChunkGenerator {
         byte[] data=planner().chunk(cx,cz).rasterize(cx,cz);
         CityPlanner.Material[] palette=CityPlanner.Material.values();
         BlockState[] states=new BlockState[palette.length];
-        for(int i=0;i<states.length;i++) states[i]=CityPalette.state(palette[i]);
+        for(int i=0;i<states.length;i++) states[i]=materialState(palette[i]);
         Heightmap surface=chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.WORLD_SURFACE_WG);
         Heightmap floor=chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.OCEAN_FLOOR_WG);
         BlockPos.MutableBlockPos pos=new BlockPos.MutableBlockPos();
@@ -82,6 +86,7 @@ public final class AbyssalChunkGenerator extends ChunkGenerator {
             }
             surface.update(x,y,z,state); floor.update(x,y,z,state);
         }
+        finishChunk(chunk,data);
         return CompletableFuture.completedFuture(chunk);
     }
     @Override public void applyCarvers(WorldGenRegion region,long seed,RandomState random,BiomeManager biomes,
@@ -109,7 +114,7 @@ public final class AbyssalChunkGenerator extends ChunkGenerator {
         BlockState[] out=new BlockState[getGenDepth()];
         for(int y=getMinY();y<CityPlanner.MAX_Y;y++) {
             byte m=data[CityPlanner.index(Math.floorMod(x,16),y,Math.floorMod(z,16))];
-            out[y-getMinY()]=m<0?background(y):CityPalette.state(CityPlanner.Material.values()[m]);
+            out[y-getMinY()]=m<0?background(y):materialState(CityPlanner.Material.values()[m]);
         }
         return new NoiseColumn(getMinY(),out);
     }
@@ -119,6 +124,6 @@ public final class AbyssalChunkGenerator extends ChunkGenerator {
         return getMinY();
     }
     @Override public void addDebugScreenInfo(List<String> lines,RandomState random,BlockPos pos) {
-        lines.add("Abyssal planner v"+CityPlanner.VERSION+"; region "+Math.floorDiv(pos.getX(),CityPlanner.REGION)+","+Math.floorDiv(pos.getZ(),CityPlanner.REGION));
+        lines.add("Abyssal planner v"+plannerVersion()+"; region "+Math.floorDiv(pos.getX(),CityPlanner.REGION)+","+Math.floorDiv(pos.getZ(),CityPlanner.REGION));
     }
 }

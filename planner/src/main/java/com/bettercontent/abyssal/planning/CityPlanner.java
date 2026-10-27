@@ -3,9 +3,9 @@ package com.bettercontent.abyssal.planning;
 import java.util.*;
 
 /** Pure bounded planning. No Minecraft objects, random state, caches, or neighbor chunk reads. */
-public final class CityPlanner {
-    public static final int VERSION = 11, REGION = 1024, MIN_Y = -64, MAX_Y = 320, SEA = 192;
-    public enum Material { AIR, STONE, FRAME, WALL, GLASS, LIGHT, STEP_EAST, STEP_WEST, RAIL_EAST, RAIL_SOUTH, INDUSTRIAL_WALL, POWER, CRAFTING_TABLE, BOOKSHELF, SMITHING_TABLE, STONECUTTER, BED_HEAD_NORTH, BED_FOOT_NORTH }
+public class CityPlanner {
+    public static final int VERSION = 11, REGION = 1024, MIN_Y = -64, MAX_Y = 320, SEA = 192, OCEAN_FLOOR = -48;
+    public enum Material { AIR, STONE, FRAME, WALL, GLASS, LIGHT, STEP_EAST, STEP_WEST, RAIL_EAST, RAIL_SOUTH, INDUSTRIAL_WALL, POWER, CRAFTING_TABLE, BOOKSHELF, SMITHING_TABLE, STONECUTTER, BED_HEAD_NORTH, BED_FOOT_NORTH, FOUNDATION_CORE, FRAME_CORE, SHELL_CORE, WALKWAY_CORE, INDUSTRIAL_CLADDING, PALE_INFILL, AGED_INFILL, INDUSTRIAL_GLAZING, RUSTED_TRIM, MOSSY_INFILL, CRACKED_INFILL, SIGNAGE_YELLOW, SIGNAGE_CYAN, SIGN_NORTH, SIGN_SOUTH, SIGN_EAST, SIGN_WEST, SEA_WATER }
     public record Point(int x, int y, int z) {}
     public record Box(int x0, int y0, int z0, int x1, int y1, int z1) {
         public Box {
@@ -50,6 +50,7 @@ public final class CityPlanner {
     public static int index(int x,int y,int z) { return ((y-MIN_Y)*16+z)*16+x; }
     private final long seed;
     public CityPlanner(long seed) { this.seed = seed; }
+    public int version() { return VERSION; }
     private long hash(int x,int z,int salt) {
         long v=seed ^ ((long)x*0x9E3779B97F4A7C15L) ^ ((long)z*0xC2B2AE3D27D4EB4FL) ^ salt;
         v=(v^(v>>>30))*0xBF58476D1CE4E5B9L; v=(v^(v>>>27))*0x94D049BB133111EBL;

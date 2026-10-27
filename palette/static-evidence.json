@@ -1,0 +1,707 @@
+{
+  "schema": 1,
+  "evidence_level": "static-artifact-only",
+  "artifacts": [
+    {
+      "artifact": "createdeco-2.0.3-1.20.1-forge.jar",
+      "sha1": "54c8ad5686b846310bca9e69982a455e668dede3",
+      "sha256": "7d6dd0094d18d6bab64fcd7de680ea736015d1a1ffc472d3fe03122bc7aa0864",
+      "mods": [
+        {
+          "modId": "createdeco",
+          "version": "2.0.3-1.20.1-forge",
+          "displayName": "Create Deco",
+          "authors": "Kayla, Talrey, Ordana, Cassian",
+          "description": "Decorative options for your Create factory\n",
+          "logoFile": "icon.png"
+        }
+      ],
+      "dependencies": {
+        "createdeco": [
+          {
+            "modId": "forge",
+            "mandatory": true,
+            "versionRange": "[47,)",
+            "ordering": "NONE",
+            "side": "BOTH"
+          },
+          {
+            "modId": "minecraft",
+            "mandatory": true,
+            "versionRange": "1.20.1",
+            "ordering": "NONE",
+            "side": "BOTH"
+          },
+          {
+            "modId": "create",
+            "mandatory": true,
+            "versionRange": "6.0.2",
+            "ordering": "AFTER",
+            "side": "BOTH"
+          }
+        ]
+      },
+      "nested": []
+    },
+    {
+      "artifact": "immersive_weathering-1.20.1-2.0.5-forge.jar",
+      "sha1": "d89ad3793ffb97df27f415ac6cc07c61460dd9f3",
+      "sha256": "b88353d6efe18635bac2d4169e704320987e9678fd683217195dcdcf2c1ca1ba",
+      "mods": [
+        {
+          "modId": "immersive_weathering",
+          "version": "1.20.1-2.0.5",
+          "displayName": "Immersive Weathering",
+          "authors": "Ordana, MehVahdJukaar, Keybounce",
+          "logoFile": "icon.png",
+          "description": "An abundance of new natural systems to make your world feel more alive than ever.\n"
+        }
+      ],
+      "dependencies": {
+        "immersive_weathering": [
+          {
+            "modId": "forge",
+            "mandatory": true,
+            "versionRange": "[40,)",
+            "ordering": "NONE",
+            "side": "BOTH"
+          },
+          {
+            "modId": "minecraft",
+            "mandatory": true,
+            "versionRange": "[1.20.1]",
+            "ordering": "NONE",
+            "side": "BOTH"
+          },
+          {
+            "modId": "moonlight",
+            "mandatory": true,
+            "versionRange": "[1.20-2.7.0,]",
+            "ordering": "NONE",
+            "side": "BOTH"
+          }
+        ]
+      },
+      "nested": []
+    },
+    {
+      "artifact": "create-1.20.1-6.0.8.jar",
+      "sha1": "b13d912b9247a38d66d11598c121442585a1c1e9",
+      "sha256": "6fbb910c367dbce8e4fc7e5bf64b6edd4de980906ed00af8e47e4af843c0d9b0",
+      "mods": [
+        {
+          "modId": "create",
+          "version": "6.0.8",
+          "displayName": "Create",
+          "displayURL": "https://www.curseforge.com/minecraft/mc-mods/create",
+          "logoFile": "icon.png",
+          "authors": "simibubi",
+          "description": "Technology that empowers the player.\n"
+        }
+      ],
+      "dependencies": {
+        "create": [
+          {
+            "modId": "forge",
+            "mandatory": true,
+            "versionRange": "[47.1.3,)",
+            "ordering": "NONE",
+            "side": "BOTH"
+          },
+          {
+            "modId": "minecraft",
+            "mandatory": true,
+            "versionRange": "[1.20.1]",
+            "ordering": "NONE",
+            "side": "BOTH"
+          },
+          {
+            "modId": "flywheel",
+            "mandatory": true,
+            "versionRange": "[1.0.0,2.0)",
+            "ordering": "AFTER",
+            "side": "CLIENT"
+          },
+          {
+            "modId": "ponder",
+            "mandatory": true,
+            "versionRange": "[0.8,)",
+            "ordering": "AFTER",
+            "side": "BOTH"
+          },
+          {
+            "modId": "jei",
+            "mandatory": false,
+            "versionRange": "[15.19.0,)",
+            "ordering": "NONE",
+            "side": "CLIENT"
+          }
+        ]
+      },
+      "nested": [
+        {
+          "artifact": "META-INF/jarjar/Ponder-Forge-1.20.1-1.0.91.jar",
+          "sha1": "f110340ad6af13a09c1f8b91e0a71ba9ae737bcd",
+          "sha256": "86e6b64372aba6d9c56f2c35725ea26d8febf2c75eed9950566e7f2849443b34",
+          "mods": [
+            {
+              "modId": "ponder",
+              "version": "1.0.91",
+              "displayName": "Ponder",
+              "displayURL": "https://github.com/Creators-of-Create/Ponder",
+              "logoFile": "logo.png",
+              "authors": "simibubi, Pepper, zelophed",
+              "credits": "Special Thanks to IThundxr, Jozufozu, Snownee, gamez7, tterrag and Grimmauld",
+              "description": "Visual in-Game Documentation\n"
+            }
+          ],
+          "dependencies": {
+            "ponder": [
+              {
+                "modId": "forge",
+                "mandatory": true,
+                "versionRange": "[47,)",
+                "ordering": "NONE",
+                "side": "BOTH"
+              },
+              {
+                "modId": "minecraft",
+                "mandatory": true,
+                "versionRange": "[1.20.1, 1.21)",
+                "ordering": "NONE",
+                "side": "BOTH"
+              },
+              {
+                "modId": "flywheel",
+                "mandatory": true,
+                "versionRange": "[1.0.0,2.0)",
+                "ordering": "AFTER",
+                "side": "CLIENT"
+              }
+            ]
+          },
+          "nested": []
+        },
+        {
+          "artifact": "META-INF/jarjar/Registrate-MC1.20-1.3.3.jar",
+          "sha1": "59d0bf8334a052ed1f7abd0c0734968457ec9418",
+          "sha256": "226862d4638b77273f4627fbac871aa0b3af584dde377f4ce2cb0c7cc228cf00",
+          "mods": [],
+          "dependencies": {},
+          "nested": []
+        },
+        {
+          "artifact": "META-INF/jarjar/flywheel-forge-1.20.1-1.0.5.jar",
+          "sha1": "d01237d75bfba84ad62370767894e9de4afbb763",
+          "sha256": "316ca250f19244956b5f0cd75329309ea65a77b4b8da854389b6a9222e7f427c",
+          "mods": [
+            {
+              "modId": "flywheel",
+              "version": "1.0.5",
+              "displayName": "Flywheel",
+              "description": "An overhauled entity and block entity rendering API.",
+              "logoFile": "logo.png",
+              "authors": "Jozufozu, PepperCode1",
+              "displayURL": "https://github.com/Engine-Room/Flywheel",
+              "displayTest": "IGNORE_ALL_VERSION"
+            }
+          ],
+          "dependencies": {
+            "flywheel": [
+              {
+                "modId": "minecraft",
+                "mandatory": true,
+                "versionRange": "[1.20.1,1.20.2)",
+                "side": "CLIENT"
+              },
+              {
+                "modId": "forge",
+                "mandatory": true,
+                "versionRange": "[47.0.0,)",
+                "side": "CLIENT"
+              },
+              {
+                "modId": "embeddium",
+                "mandatory": false,
+                "versionRange": "[0.3.25,)",
+                "side": "CLIENT"
+              },
+              {
+                "modId": "sodium",
+                "mandatory": false,
+                "versionRange": "[0.6.0-beta.2,)",
+                "side": "CLIENT"
+              }
+            ]
+          },
+          "nested": []
+        },
+        {
+          "artifact": "META-INF/jarjar/mixinextras-forge-0.4.1.jar",
+          "sha1": "5c35573a7b76103724799ca1174a69699b8a9aec",
+          "sha256": "9d48cb0a40299d283248fdad8b02c6d175c45b27f9bec48ef63d7ee8a4ee3066",
+          "mods": [
+            {
+              "modId": "mixinextras",
+              "version": "0.4.1",
+              "displayName": "MixinExtras",
+              "description": "Companion library to Mixin with lots of features to improve the compatibility and concision of your mixins!\n",
+              "authors": "LlamaLad7",
+              "displayURL": "https://github.com/LlamaLad7/MixinExtras",
+              "displayTest": "IGNORE_SERVER_VERSION"
+            }
+          ],
+          "dependencies": {},
+          "nested": [],
+          "jarjar_metadata": {
+            "jars": [
+              {
+                "identifier": {
+                  "group": "com.github.LlamaLad7",
+                  "artifact": "MixinExtras"
+                },
+                "version": {
+                  "range": "[0.4.1,)",
+                  "artifactVersion": "0.4.1"
+                },
+                "path": "META-INF/jars/MixinExtras-0.4.1.jar"
+              }
+            ]
+          }
+        }
+      ],
+      "jarjar_metadata": {
+        "jars": [
+          {
+            "identifier": {
+              "group": "com.tterrag.registrate",
+              "artifact": "Registrate"
+            },
+            "version": {
+              "range": "[MC1.20-1.3.3,)",
+              "artifactVersion": "MC1.20-1.3.3"
+            },
+            "path": "META-INF/jarjar/Registrate-MC1.20-1.3.3.jar",
+            "isObfuscated": false
+          },
+          {
+            "identifier": {
+              "group": "dev.engine-room.flywheel",
+              "artifact": "flywheel-forge-1.20.1"
+            },
+            "version": {
+              "range": "[1.0,2.0)",
+              "artifactVersion": "1.0.5"
+            },
+            "path": "META-INF/jarjar/flywheel-forge-1.20.1-1.0.5.jar",
+            "isObfuscated": false
+          },
+          {
+            "identifier": {
+              "group": "io.github.llamalad7",
+              "artifact": "mixinextras-forge"
+            },
+            "version": {
+              "range": "[0.4.1,)",
+              "artifactVersion": "0.4.1"
+            },
+            "path": "META-INF/jarjar/mixinextras-forge-0.4.1.jar",
+            "isObfuscated": false
+          },
+          {
+            "identifier": {
+              "group": "net.createmod.ponder",
+              "artifact": "Ponder-Forge-1.20.1"
+            },
+            "version": {
+              "range": "[1.0.91,)",
+              "artifactVersion": "1.0.91"
+            },
+            "path": "META-INF/jarjar/Ponder-Forge-1.20.1-1.0.91.jar",
+            "isObfuscated": false
+          }
+        ]
+      }
+    },
+    {
+      "artifact": "moonlight-1.20-2.16.34-forge.jar",
+      "sha1": "5e20f2f0ce56a534accb32f80853d5a246599a4d",
+      "sha256": "007c05ae799417ca7aa26669c5d97be9dface5b6fc27aca4ca8031cafe4ddd6e",
+      "mods": [
+        {
+          "modId": "moonlight",
+          "version": "1.20-2.16.34",
+          "displayName": "Moonlight Library",
+          "authors": "MehVahdJukaar",
+          "modUrl": "https://www.curseforge.com/minecraft/mc-mods/selene",
+          "logoFile": "icon.png",
+          "description": "    A small library with many cool unique features, from dynamic asset generation to dynamic villager schedules and simple multi loader utilities\n    "
+        }
+      ],
+      "dependencies": {
+        "moonlight": [
+          {
+            "modId": "forge",
+            "mandatory": true,
+            "versionRange": "[43.0.0,)",
+            "ordering": "NONE",
+            "side": "BOTH"
+          },
+          {
+            "modId": "minecraft",
+            "mandatory": true,
+            "versionRange": "[1.20,1.20.2)",
+            "ordering": "NONE",
+            "side": "BOTH"
+          }
+        ]
+      },
+      "nested": [],
+      "jarjar_metadata": {
+        "jars": [
+          {
+            "identifier": {
+              "group": "io.github.llamalad7",
+              "artifact": "mixinextras-forge"
+            },
+            "version": {
+              "range": "[0.3.6,)",
+              "artifactVersion": "0.3.6"
+            },
+            "path": "META-INF/jars/mixinextras-forge-0.3.6.jar"
+          },
+          {
+            "identifier": {
+              "group": "com.github.bawnorton.mixinsquared",
+              "artifact": "mixinsquared-forge"
+            },
+            "version": {
+              "range": "[0.1.1,)",
+              "artifactVersion": "0.1.1"
+            },
+            "path": "META-INF/jars/mixinsquared-forge-0.1.1.jar"
+          }
+        ]
+      }
+    }
+  ],
+  "candidate_evidence": {
+    "industrial_frame_skin": {
+      "artifact": "createdeco-2.0.3-1.20.1-forge.jar",
+      "blockstate_path": "assets/createdeco/blockstates/industrial_iron_sheet_metal.json",
+      "blockstate": {
+        "variants": {
+          "axis=x": {
+            "model": "createdeco:block/industrial_iron_sheet_metal_horizontal",
+            "x": 90,
+            "y": 90
+          },
+          "axis=y": {
+            "model": "createdeco:block/industrial_iron_sheet_metal"
+          },
+          "axis=z": {
+            "model": "createdeco:block/industrial_iron_sheet_metal_horizontal",
+            "x": 90
+          }
+        }
+      },
+      "loot_path": "data/createdeco/loot_tables/blocks/industrial_iron_sheet_metal.json",
+      "native_registry_verified": false
+    },
+    "industrial_shell_skin": {
+      "artifact": "createdeco-2.0.3-1.20.1-forge.jar",
+      "blockstate_path": "assets/createdeco/blockstates/industrial_iron_hull.json",
+      "blockstate": {
+        "variants": {
+          "facing=down": {
+            "model": "createdeco:block/industrial_iron_hull",
+            "x": 270
+          },
+          "facing=east": {
+            "model": "createdeco:block/industrial_iron_hull",
+            "y": 270
+          },
+          "facing=north": {
+            "model": "createdeco:block/industrial_iron_hull",
+            "y": 180
+          },
+          "facing=south": {
+            "model": "createdeco:block/industrial_iron_hull"
+          },
+          "facing=up": {
+            "model": "createdeco:block/industrial_iron_hull",
+            "x": 90
+          },
+          "facing=west": {
+            "model": "createdeco:block/industrial_iron_hull",
+            "y": 90
+          }
+        }
+      },
+      "loot_path": "data/createdeco/loot_tables/blocks/industrial_iron_hull.json",
+      "native_registry_verified": false
+    },
+    "pale_infill": {
+      "artifact": "createdeco-2.0.3-1.20.1-forge.jar",
+      "blockstate_path": "assets/createdeco/blockstates/pearl_bricks.json",
+      "blockstate": {
+        "variants": {
+          "": {
+            "model": "createdeco:block/pearl_bricks"
+          }
+        }
+      },
+      "loot_path": "data/createdeco/loot_tables/blocks/pearl_bricks.json",
+      "native_registry_verified": false
+    },
+    "aged_infill": {
+      "artifact": "createdeco-2.0.3-1.20.1-forge.jar",
+      "blockstate_path": "assets/createdeco/blockstates/mossy_pearl_bricks.json",
+      "blockstate": {
+        "variants": {
+          "": {
+            "model": "createdeco:block/mossy_pearl_bricks"
+          }
+        }
+      },
+      "loot_path": "data/createdeco/loot_tables/blocks/mossy_pearl_bricks.json",
+      "native_registry_verified": false
+    },
+    "industrial_glazing_skin": {
+      "artifact": "createdeco-2.0.3-1.20.1-forge.jar",
+      "blockstate_path": "assets/createdeco/blockstates/industrial_iron_window.json",
+      "blockstate": {
+        "variants": {
+          "": {
+            "model": "createdeco:block/industrial_iron_window"
+          }
+        }
+      },
+      "loot_path": "data/createdeco/loot_tables/blocks/industrial_iron_window.json",
+      "native_registry_verified": false
+    },
+    "gallery_skin": {
+      "artifact": "createdeco-2.0.3-1.20.1-forge.jar",
+      "blockstate_path": "assets/createdeco/blockstates/industrial_iron_catwalk.json",
+      "blockstate": {
+        "multipart": [
+          {
+            "apply": {
+              "model": "createdeco:block/industrial_iron_catwalk"
+            }
+          },
+          {
+            "apply": {
+              "model": "createdeco:block/industrial_iron_catwalk_support"
+            },
+            "when": {
+              "bottom": "true"
+            }
+          }
+        ]
+      },
+      "loot_path": "data/createdeco/loot_tables/blocks/industrial_iron_catwalk.json",
+      "native_registry_verified": false
+    },
+    "metal_trim": {
+      "artifact": "createdeco-2.0.3-1.20.1-forge.jar",
+      "blockstate_path": "assets/createdeco/blockstates/industrial_iron_sheet_metal.json",
+      "blockstate": {
+        "variants": {
+          "axis=x": {
+            "model": "createdeco:block/industrial_iron_sheet_metal_horizontal",
+            "x": 90,
+            "y": 90
+          },
+          "axis=y": {
+            "model": "createdeco:block/industrial_iron_sheet_metal"
+          },
+          "axis=z": {
+            "model": "createdeco:block/industrial_iron_sheet_metal_horizontal",
+            "x": 90
+          }
+        }
+      },
+      "loot_path": "data/createdeco/loot_tables/blocks/industrial_iron_sheet_metal.json",
+      "native_registry_verified": false
+    },
+    "warning_decal": {
+      "artifact": "createdeco-2.0.3-1.20.1-forge.jar",
+      "blockstate_path": "assets/createdeco/blockstates/decal_warning.json",
+      "blockstate": {
+        "variants": {
+          "face=ceiling,facing=east": {
+            "model": "createdeco:block/decal_warning",
+            "x": 270,
+            "y": 90
+          },
+          "face=ceiling,facing=north": {
+            "model": "createdeco:block/decal_warning",
+            "x": 270
+          },
+          "face=ceiling,facing=south": {
+            "model": "createdeco:block/decal_warning",
+            "x": 270,
+            "y": 180
+          },
+          "face=ceiling,facing=west": {
+            "model": "createdeco:block/decal_warning",
+            "x": 270,
+            "y": 270
+          },
+          "face=floor,facing=east": {
+            "model": "createdeco:block/decal_warning",
+            "x": 90,
+            "y": 90
+          },
+          "face=floor,facing=north": {
+            "model": "createdeco:block/decal_warning",
+            "x": 90
+          },
+          "face=floor,facing=south": {
+            "model": "createdeco:block/decal_warning",
+            "x": 90,
+            "y": 180
+          },
+          "face=floor,facing=west": {
+            "model": "createdeco:block/decal_warning",
+            "x": 90,
+            "y": 270
+          },
+          "face=wall,facing=east": {
+            "model": "createdeco:block/decal_warning",
+            "y": 270
+          },
+          "face=wall,facing=north": {
+            "model": "createdeco:block/decal_warning",
+            "y": 180
+          },
+          "face=wall,facing=south": {
+            "model": "createdeco:block/decal_warning"
+          },
+          "face=wall,facing=west": {
+            "model": "createdeco:block/decal_warning",
+            "y": 90
+          }
+        }
+      },
+      "loot_path": "data/createdeco/loot_tables/blocks/decal_warning.json",
+      "native_registry_verified": false
+    },
+    "right_decal": {
+      "artifact": "createdeco-2.0.3-1.20.1-forge.jar",
+      "blockstate_path": "assets/createdeco/blockstates/decal_right.json",
+      "blockstate": {
+        "variants": {
+          "face=ceiling,facing=east": {
+            "model": "createdeco:block/decal_right",
+            "x": 270,
+            "y": 90
+          },
+          "face=ceiling,facing=north": {
+            "model": "createdeco:block/decal_right",
+            "x": 270
+          },
+          "face=ceiling,facing=south": {
+            "model": "createdeco:block/decal_right",
+            "x": 270,
+            "y": 180
+          },
+          "face=ceiling,facing=west": {
+            "model": "createdeco:block/decal_right",
+            "x": 270,
+            "y": 270
+          },
+          "face=floor,facing=east": {
+            "model": "createdeco:block/decal_right",
+            "x": 90,
+            "y": 90
+          },
+          "face=floor,facing=north": {
+            "model": "createdeco:block/decal_right",
+            "x": 90
+          },
+          "face=floor,facing=south": {
+            "model": "createdeco:block/decal_right",
+            "x": 90,
+            "y": 180
+          },
+          "face=floor,facing=west": {
+            "model": "createdeco:block/decal_right",
+            "x": 90,
+            "y": 270
+          },
+          "face=wall,facing=east": {
+            "model": "createdeco:block/decal_right",
+            "y": 270
+          },
+          "face=wall,facing=north": {
+            "model": "createdeco:block/decal_right",
+            "y": 180
+          },
+          "face=wall,facing=south": {
+            "model": "createdeco:block/decal_right"
+          },
+          "face=wall,facing=west": {
+            "model": "createdeco:block/decal_right",
+            "y": 90
+          }
+        }
+      },
+      "loot_path": "data/createdeco/loot_tables/blocks/decal_right.json",
+      "native_registry_verified": false
+    },
+    "rusted_plate": {
+      "artifact": "immersive_weathering-1.20.1-2.0.5-forge.jar",
+      "blockstate_path": "assets/immersive_weathering/blockstates/rusted_plate_iron.json",
+      "blockstate": {
+        "variants": {
+          "": {
+            "model": "immersive_weathering:block/rusted_plate_iron"
+          }
+        }
+      },
+      "loot_path": "data/immersive_weathering/loot_tables/blocks/rusted_plate_iron.json",
+      "native_registry_verified": false
+    },
+    "waxed_rusted_plate": {
+      "artifact": "immersive_weathering-1.20.1-2.0.5-forge.jar",
+      "blockstate_path": "assets/immersive_weathering/blockstates/waxed_rusted_plate_iron.json",
+      "blockstate": {
+        "variants": {
+          "": {
+            "model": "immersive_weathering:block/rusted_plate_iron"
+          }
+        }
+      },
+      "loot_path": "data/immersive_weathering/loot_tables/blocks/waxed_rusted_plate_iron.json",
+      "native_registry_verified": false
+    },
+    "mossy_infill": {
+      "artifact": "immersive_weathering-1.20.1-2.0.5-forge.jar",
+      "blockstate_path": "assets/immersive_weathering/blockstates/mossy_bricks.json",
+      "blockstate": {
+        "variants": {
+          "": {
+            "model": "immersive_weathering:block/mossy_bricks"
+          }
+        }
+      },
+      "loot_path": "data/immersive_weathering/loot_tables/blocks/mossy_bricks.json",
+      "native_registry_verified": false
+    },
+    "cracked_infill": {
+      "artifact": "immersive_weathering-1.20.1-2.0.5-forge.jar",
+      "blockstate_path": "assets/immersive_weathering/blockstates/cracked_bricks.json",
+      "blockstate": {
+        "variants": {
+          "": {
+            "model": "immersive_weathering:block/cracked_bricks"
+          }
+        }
+      },
+      "loot_path": "data/immersive_weathering/loot_tables/blocks/cracked_bricks.json",
+      "native_registry_verified": false
+    }
+  }
+}

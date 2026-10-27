@@ -9,7 +9,8 @@ import subprocess
 import tarfile
 import urllib.request
 
-BASE = Path('/home/dev/workspace_artifacts/reviews/abyssal-mvp/native-deps')
+from work_paths import owned_path
+BASE = owned_path('native-deps')
 COMMIT = 'e9e2e37c329dbe98bfeb27a1828ef9a71fa84f88'
 SHA256 = '1eebf476797cea10b4706cfbb9db9ba34f7b8ccb1fe7e0069b0b7528e0b0be46'
 URL = 'https://codeload.github.com/festvox/flite/tar.gz/' + COMMIT

@@ -12,7 +12,10 @@ sourceSets.main { java.srcDir("planner/src/main/java") }
 repositories { mavenCentral(); maven("https://maven.minecraftforge.net"); maven("https://www.cursemaven.com") }
 val profile = providers.gradleProperty("profile").getOrElse("core")
 require(profile in listOf("core", "structural", "visual")) { "Unknown dependency profile" }
-if(gradle.startParameter.taskNames.any { it.substringAfterLast(':') in listOf("verifyWorld", "verifyFull") })
+val paletteProfile = providers.gradleProperty("paletteProfile").getOrElse("vanilla_core")
+require(paletteProfile in listOf("vanilla_core", "authored_modded")) { "Unknown paletteProfile; explicitly select vanilla_core or authored_modded" }
+require(paletteProfile != "authored_modded" || profile != "core") { "authored_modded requires structural or visual dependency profile; no automatic downgrade" }
+if(gradle.startParameter.taskNames.any { it.substringAfterLast(':') in listOf("verifyWorld", "verifyFull", "verifyMetropolis") })
     require(profile != "core") { "Native verification requires -Pprofile=structural or visual" }
 val fixtureSeed=providers.gradleProperty("fixtureSeed").getOrElse("7182").also { it.toLong() }
 val restartPhase=providers.gradleProperty("restartPhase").getOrElse("none")
@@ -22,40 +25,78 @@ require(!emptyFixture||restartPhase=="none") { "Empty traversal fixture cannot c
 val clientReview=providers.gradleProperty("clientReview").getOrElse("false").toBooleanStrict()
 val clientTraversal=providers.gradleProperty("clientTraversal").getOrElse("false").toBooleanStrict()
 require(!(clientTraversal&&clientReview)) { "Normal movement cannot share spectator camera fixtures" }
-val runRoot = file("/home/dev/workspace_artifacts/reviews/abyssal-mvp/runtime/$profile")
+val metropolisScenario=providers.gradleProperty("metropolisScenario").getOrElse("none")
+require(metropolisScenario in listOf("none","bootstrap","collision","structure","restart-write","restart-read")) { "Unknown metropolisScenario" }
+require(metropolisScenario=="none" || profile!="core") { "Metropolis native checks require structural or visual provider profile" }
+require(gradle.startParameter.taskNames.none { it.substringAfterLast(':')=="verifyMetropolis" } || metropolisScenario!="none") { "verifyMetropolis requires an explicit metropolisScenario before any native task runs" }
+val metropolisReview=providers.gradleProperty("metropolisReview").getOrElse("false").toBooleanStrict()
+require(!metropolisReview || (!clientReview&&!clientTraversal&&metropolisScenario=="none")) { "Metropolis capture is a separate client scenario" }
+val metropolisJourney=providers.gradleProperty("metropolisJourney").getOrElse("none")
+require(metropolisJourney in listOf("none","walk","rail")) { "Unknown metropolisJourney; explicitly select walk or rail" }
+require(metropolisJourney=="none" || (profile!="core"&&!metropolisReview&&!clientReview&&!clientTraversal&&metropolisScenario=="none")) { "Ordinary journey needs its own structural/visual client fixture" }
+// Use the same fail-closed containment/ownership validation for direct Gradle
+// invocations as for scripts/gradle_isolated.sh. No shared review/player paths.
+val workRoot = file(providers.exec {
+    commandLine("python3", "-B", "scripts/work_paths.py")
+}.standardOutput.asText.get().trim())
+val tmpRoot = workRoot.resolve("tmp").also { it.mkdirs() }
 minecraft {
     mappings("official", "1.20.1")
     accessTransformer(file("src/main/resources/META-INF/accesstransformer.cfg"))
     copyIdeResources = true
     runs {
         configureEach {
-            workingDirectory(runRoot)
-            jvmArgs("-Xmx4G", "-Djava.io.tmpdir=/home/dev/workspace_artifacts/reviews/abyssal-mvp/tmp")
+            workingDirectory(workRoot.resolve("$name/$profile"))
+            jvmArgs("-Xmx6G", "-XX:ActiveProcessorCount=2", "-Djava.io.tmpdir=${tmpRoot.absolutePath}")
             property("forge.logging.console.level", "info")
             property("terminal.jline", "false")
             property("terminal.ansi", "false")
             property("mixin.env.remapRefMap", "true")
             property("mixin.env.refMapRemappingFile", file("build/createSrgToMcp/output.srg").absolutePath)
             property("abyssal.harness", "true")
+            property("abyssal.paletteProfile", paletteProfile)
+            property("abyssal.expectedSeed", fixtureSeed)
+            property("abyssal.metropolisScenario", metropolisScenario)
             mods { create("better_abyssal_city") { source(sourceSets.main.get()) } }
         }
         create("client") {
+            if(metropolisJourney!="none") {
+                // Omit the property completely for inactive runs: the client fails
+                // closed on any nonempty value other than walk|rail.
+                property("abyssal.metropolisJourney", metropolisJourney)
+                property("abyssal.metropolisJourney.output", workRoot.resolve("metropolis-journey").absolutePath)
+                property("jna.library.path", workRoot.resolve("native-deps/flite-runtime/lib").absolutePath)
+                args("--quickPlaySingleplayer", "metropolis-review-world", "--width", "1280", "--height", "720")
+            }
+            if(metropolisReview) {
+                property("abyssal.metropolisReview", "true")
+                property("abyssal.metropolisReview.output", workRoot.resolve("metropolis-captures").absolutePath)
+                property("jna.library.path", workRoot.resolve("native-deps/flite-runtime/lib").absolutePath)
+                args("--quickPlaySingleplayer", "metropolis-review-world", "--width", "1280", "--height", "720")
+            }
             if(clientTraversal) {
                 property("abyssal.traversal", "true")
-                property("jna.library.path", "/home/dev/workspace_artifacts/reviews/abyssal-mvp/native-deps/flite-runtime/lib")
-                property("abyssal.traversal.output", "/home/dev/workspace_artifacts/reviews/abyssal-mvp/traversal-captures")
+                property("jna.library.path", workRoot.resolve("native-deps/flite-runtime/lib").absolutePath)
+                property("abyssal.traversal.output", workRoot.resolve("traversal-captures").absolutePath)
                 args("--quickPlaySingleplayer", "traversal-world", "--width", "1280", "--height", "720")
             }
             if(clientReview) {
                 property("abyssal.review", "true")
-                property("jna.library.path", "/home/dev/workspace_artifacts/reviews/abyssal-mvp/native-deps/flite-runtime/lib")
-                property("abyssal.review.output", "/home/dev/workspace_artifacts/reviews/abyssal-mvp/client-captures")
+                property("jna.library.path", workRoot.resolve("native-deps/flite-runtime/lib").absolutePath)
+                property("abyssal.review.output", workRoot.resolve("client-captures").absolutePath)
                 args("--quickPlaySingleplayer", "review-world", "--width", "1280", "--height", "720")
             }
         }
-        create("server") { arg("--nogui") }
+        create("server") {
+            arg("--nogui")
+            // Alpha13's optional client view-distance mixins are in its common
+            // list. Use its supported narrow override on dedicated runs only;
+            // C2ME worldgen/lighting/physics compatibility stays enabled.
+            jvmArgs("-Dc2me.base.config.override.clientSideConfig.modifyMaxVDConfig.enabled=false")
+        }
         create("gameTestServer") {
-            workingDirectory(file("/home/dev/workspace_artifacts/reviews/abyssal-mvp/gametest/$profile"))
+            workingDirectory(workRoot.resolve("gametest/$profile"))
+            jvmArgs("-Dc2me.base.config.override.clientSideConfig.modifyMaxVDConfig.enabled=false")
             property("abyssal.restartPhase", restartPhase)
             property("abyssal.expectedSeed", fixtureSeed)
             property("abyssal.emptyFixture", emptyFixture.toString())
@@ -75,6 +116,12 @@ dependencies {
         runtimeOnly(fg.deobf("curse.maven:realistic-physics-1030082:6026115"))
         runtimeOnly(fg.deobf("curse.maven:c2me-1484205:7746800"))
     }
+    if(paletteProfile == "authored_modded") {
+        runtimeOnly(fg.deobf("curse.maven:createdeco-509285:6373226"))
+        runtimeOnly(fg.deobf("curse.maven:immersive-weathering-592449:6116941"))
+        runtimeOnly(fg.deobf("curse.maven:create-328085:7178761"))
+        runtimeOnly(fg.deobf("curse.maven:moonlight-499980:8261419"))
+    }
     if(profile == "visual") {
         runtimeOnly(fg.deobf("curse.maven:embeddium-908741:5681725"))
         runtimeOnly(fg.deobf("curse.maven:oculus-581495:6020952"))
@@ -93,6 +140,9 @@ tasks.withType<JavaExec>().configureEach {
 tasks.withType<JavaCompile>().configureEach { options.release.set(17) }
 tasks.named<Jar>("jar") {
     finalizedBy("reobfJar")
+}
+val parallelIsolationContracts by tasks.registering(Exec::class) {
+    commandLine("python3", "-B", "scripts/test_parallel_isolation.py")
 }
 val dependencyVerificationContracts by tasks.registering(Exec::class) {
     commandLine("python3", "-B", "scripts/test_dependency_verification.py")
@@ -122,9 +172,23 @@ val verifyCoverage by tasks.registering(Exec::class) {
     group="verification"
     commandLine("python3", "-B", "scripts/check_completeness.py")
 }
-tasks.register("verifyFast") { group="verification"; dependsOn("classes", ":planner:check", dependencyVerificationContracts, scriptContracts, completenessContracts, startupDiagnosticContracts, restartContracts, clientReviewContracts, generationCorpusContracts, traversalContracts) }
+val evidenceRetentionContracts by tasks.registering(Exec::class) {
+    commandLine("python3", "-B", "scripts/test_evidence_retention.py")
+}
+val authoredPaletteContracts by tasks.registering(JavaExec::class) {
+    dependsOn(tasks.testClasses)
+    classpath=sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.bettercontent.abyssal.AuthoredPaletteContracts")
+}
+val metropolisScriptContracts by tasks.registering(Exec::class) {
+    commandLine("python3", "-B", "-m", "unittest", "discover", "-s", "scripts", "-p", "test_metropolis_*.py")
+}
+val paletteDependencyContracts by tasks.registering(Exec::class) {
+    commandLine("python3", "-B", "palette/test_runtime_dependencies.py")
+}
+tasks.register("verifyFast") { group="verification"; dependsOn("classes", ":planner:check", parallelIsolationContracts, dependencyVerificationContracts, scriptContracts, completenessContracts, startupDiagnosticContracts, restartContracts, clientReviewContracts, generationCorpusContracts, traversalContracts, evidenceRetentionContracts, authoredPaletteContracts, metropolisScriptContracts, paletteDependencyContracts) }
 val prepareHarness by tasks.registering(Exec::class) {
-    commandLine("python3", "-B", "scripts/prepare_harness.py", profile, restartPhase, fixtureSeed)
+    commandLine("python3", "-B", "scripts/prepare_harness.py", profile, restartPhase, fixtureSeed, paletteProfile)
 }
 tasks.matching { it.name.startsWith("prepareRun") }.configureEach { dependsOn(prepareHarness) }
 tasks.register("verifyWorld") {
@@ -132,7 +196,7 @@ tasks.register("verifyWorld") {
     doFirst { require(profile != "core") { "verifyWorld requires -Pprofile=structural or visual; native physics cannot be waived" } }
     dependsOn("runGameTestServer")
     doLast {
-        val log=file("/home/dev/workspace_artifacts/reviews/abyssal-mvp/gametest/$profile/logs/latest.log")
+        val log=workRoot.resolve("gametest/$profile/logs/latest.log")
         val authoredScenario=if(emptyFixture) "generation.bootstrap" else if(restartPhase=="none") "generation.native" else "generation.restart"
         val expected=providers.exec {
             commandLine("python3", "-B", "scripts/scenario_contract.py", authoredScenario, "--count")
@@ -146,6 +210,29 @@ tasks.register("verifyWorld") {
         println(verification.standardOutput.asText.get())
         require(verdict.exitValue==0) { "Native assertions alone are insufficient: strict runtime log gate failed" }
     }
+}
+tasks.register("verifyMetropolis") {
+    group="verification"
+    description="Exact v12 native scenario only; forced fixture does not prove ordinary loading"
+    dependsOn("runGameTestServer")
+    // Bootstrap has no candidate chunks: a separate loaded-registry/copy-seed gate.
+    if(metropolisScenario!="bootstrap") dependsOn("verifyFast")
+    doFirst { require(metropolisScenario!="none") { "Explicit metropolisScenario required" } }
+    doLast {
+        providers.exec {
+            commandLine("python3", "-B", "scripts/verify_metropolis.py", workRoot.resolve("gametest/$profile/logs/latest.log").absolutePath,
+                "--scenario", metropolisScenario, "--seed", fixtureSeed, "--palette-profile", paletteProfile, "--task-witness-only")
+        }.result.get().assertNormalExitValue()
+    }
+}
+tasks.matching { it.name=="runGameTestServer" }.configureEach { mustRunAfter("verifyFast") }
+val toolingContracts by tasks.registering(Exec::class) {
+    commandLine("python3", "-B", "scripts/test_tooling.py")
+}
+tasks.register("verifyGeneration") {
+    group="verification"
+    description="Generation-only build and pure contracts; NOT native, traversal, visual or gameplay acceptance"
+    dependsOn("verifyFast", "jar", toolingContracts)
 }
 tasks.register("verifyFull") {
     group="verification"; dependsOn("verifyFast", "verifyWorld", verifyCoverage)

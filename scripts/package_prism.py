@@ -15,7 +15,8 @@ import zipfile
 from prepare_dependencies import prepare, metadata
 
 ROOT=Path(__file__).resolve().parents[1]
-DEFAULT_LOG=Path('/home/dev/workspace_artifacts/reviews/abyssal-mvp/prism-build.log')
+from work_paths import owned_path
+DEFAULT_LOG=owned_path('prism-build.log')
 
 HOWTO='''ABYSSAL CITY - GENERATION TEST (UNVALIDATED PROTOTYPE)
 

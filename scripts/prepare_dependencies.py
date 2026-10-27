@@ -10,7 +10,8 @@ import urllib.request
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-OUTPUT = Path('/home/dev/workspace_artifacts/reviews/abyssal-mvp/dependencies')
+from work_paths import owned_path
+OUTPUT = owned_path('dependencies')
 
 def metadata(data):
     mods, requirements = set(), set()
@@ -28,17 +29,31 @@ def metadata(data):
                 requirements.update(child_requirements)
     return mods, requirements
 
-def prepare(profile):
+def selected_artifacts(lock, profile, palette_profile='vanilla_core'):
     if profile not in ('core', 'structural', 'visual'):
         raise ValueError('Unknown profile')
+    if palette_profile not in ('vanilla_core', 'authored_modded'):
+        raise ValueError('Unknown palette profile; explicitly select vanilla_core or authored_modded')
+    if palette_profile == 'authored_modded' and profile == 'core':
+        raise ValueError('authored_modded requires structural or visual dependencies; no downgrade')
+    entries = [entry for entry in lock['artifacts'] if profile in entry['profiles']
+               and ('palette_profiles' not in entry or palette_profile in entry['palette_profiles'])]
+    if palette_profile == 'authored_modded':
+        expected = {'createdeco', 'immersive_weathering', 'create', 'moonlight'}
+        actual = {entry['id'] for entry in entries if 'palette_profiles' in entry}
+        if actual != expected:
+            raise ValueError(f'Incomplete pinned authored palette dependency closure: expected={sorted(expected)}, actual={sorted(actual)}')
+    return entries
+
+
+def prepare(profile, palette_profile='vanilla_core'):
     lock = json.loads((ROOT / 'dependencies.lock.json').read_text())
+    entries = selected_artifacts(lock, profile, palette_profile)
     OUTPUT.mkdir(parents=True, exist_ok=True)
     present = {'minecraft', 'forge', 'better_abyssal_city'}
     required = set()
     paths = []
-    for entry in lock['artifacts']:
-        if profile not in entry['profiles']:
-            continue
+    for entry in entries:
         path = OUTPUT / entry['filename']
         if not path.exists():
             url = f"https://www.cursemaven.com/curse/maven/{entry['id']}-{entry['project']}/{entry['file']}/{entry['id']}-{entry['project']}-{entry['file']}.jar"
@@ -68,4 +83,6 @@ def prepare(profile):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('profile', choices=('core', 'structural', 'visual'))
-    prepare(parser.parse_args().profile)
+    parser.add_argument('--palette-profile', choices=('vanilla_core', 'authored_modded'), default='vanilla_core')
+    args = parser.parse_args()
+    prepare(args.profile, args.palette_profile)

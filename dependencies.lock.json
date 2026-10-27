@@ -8,6 +8,10 @@
     {"id":"c2me","project":1484205,"file":7746800,"filename":"c2meF-0.2.0+alpha.13-all.jar","sha1":"f70f85cfd8bfdc94bf608c7f527bb5f1fa8d1776","profiles":["structural","visual"],"side":"both"},
     {"id":"embeddium","project":908741,"file":5681725,"filename":"embeddium-0.3.31+mc1.20.1.jar","sha1":"bb2fa8f3e493af16af9160d049f96c614a1faf2f","profiles":["visual"],"side":"client"},
     {"id":"oculus","project":581495,"file":6020952,"filename":"oculus-mc1.20.1-1.8.0.jar","sha1":"984f774e71790deaec674c7587bd24e0711871b2","profiles":["visual"],"side":"client"},
-    {"id":"distanthorizons","project":508933,"file":7375280,"filename":"DistantHorizons-2.4.5-b-1.20.1-fabric-forge.jar","sha1":"ce3814dd5971edda4d04c3a42ef0df5c6cf8e10d","profiles":["visual"],"side":"both"}
+    {"id":"distanthorizons","project":508933,"file":7375280,"filename":"DistantHorizons-2.4.5-b-1.20.1-fabric-forge.jar","sha1":"ce3814dd5971edda4d04c3a42ef0df5c6cf8e10d","profiles":["visual"],"side":"both"},
+    {"id":"createdeco","project":509285,"file":6373226,"filename":"createdeco-2.0.3-1.20.1-forge.jar","sha1":"54c8ad5686b846310bca9e69982a455e668dede3","profiles":["structural","visual"],"palette_profiles":["authored_modded"],"side":"both"},
+    {"id":"immersive_weathering","project":592449,"file":6116941,"filename":"immersive_weathering-1.20.1-2.0.5-forge.jar","sha1":"d89ad3793ffb97df27f415ac6cc07c61460dd9f3","profiles":["structural","visual"],"palette_profiles":["authored_modded"],"side":"both"},
+    {"id":"create","project":328085,"file":7178761,"filename":"create-1.20.1-6.0.8.jar","sha1":"b13d912b9247a38d66d11598c121442585a1c1e9","profiles":["structural","visual"],"palette_profiles":["authored_modded"],"side":"both"},
+    {"id":"moonlight","project":499980,"file":8261419,"filename":"moonlight-1.20-2.16.34-forge.jar","sha1":"5e20f2f0ce56a534accb32f80853d5a246599a4d","profiles":["structural","visual"],"palette_profiles":["authored_modded"],"side":"both"}
   ]
 }

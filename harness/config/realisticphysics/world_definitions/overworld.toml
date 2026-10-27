@@ -1,5 +1,5 @@
 #A list of dimension IDs that should be affected by this definition.
-Dimensions = ["minecraft:overworld", "better_abyssal_city:abyssal"]
+Dimensions = ["minecraft:overworld", "better_abyssal_city:abyssal", "better_abyssal_city:metropolis_preview"]
 
 [Physics]
 	#The force of gravity to apply to the dimension(s) within this definition.

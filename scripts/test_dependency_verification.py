@@ -4,7 +4,8 @@
 Only two exact local ForgeGradle output coordinates are trusted. All existing
 component verification data (published artifacts, tools and POMs included) is
 fingerprinted independently of XML formatting; only the obsolete generated AT
-JAR checksum was removed. This does not assert that ForgeGradle's separate
+JAR checksum was removed. Exactly four additive authored-palette components are
+separately fingerprinted; their removal, duplication or alteration is rejected. This does not assert that ForgeGradle's separate
 maven_downloader cache is fully covered by Gradle component verification.
 """
 import copy
@@ -22,6 +23,15 @@ AT_VERSION = BASE_VERSION + '_at_' + AT_SHA1
 # Original committed components, minus ONLY the generated AT JAR artifact.
 COMPONENTS_SHA256 = '949ec15c28c4a34b815698fa8a0e94e6a089e8eca88bf77db654097006f24b9b'
 
+
+# Independently reviewed additive closure: raw JARs match pack SHA-1 pins;
+# exact Curse POM bytes identify these coordinates and have no dependencies.
+AUTHORED_COMPONENTS = {
+    ('curse.maven', 'create-328085', '7178761'): 'd890d65043057ce33c7677dafd8ae34ce76f3aa65274cdf9ba2bac1fd242acd6',
+    ('curse.maven', 'createdeco-509285', '6373226'): 'efd9f6c8e8f208bc78c3a345a9f790b82f6a38ebbadd583c6a245f91556e7ef1',
+    ('curse.maven', 'immersive-weathering-592449', '6116941'): 'd9147686e28fea41171bdb3141d653230e4c22f2a25213caf467e4e5190edaee',
+    ('curse.maven', 'moonlight-499980', '8261419'): 'ef474285cad3a164037bf788d02fa38668b4593ffd6eae060f2bd7a71afe3381',
+}
 
 def coordinate(version):
     return ('net.minecraftforge', 'forge', version, 'forge-' + version + '.jar')
@@ -48,7 +58,19 @@ def validate(document, authored_at):
         raise ValueError('Trusted artifact scope differs from the two exact local outputs')
     if document.findtext('v:configuration/v:verify-metadata', namespaces=NS) != 'true':
         raise ValueError('Dependency metadata verification must remain enabled')
-    components = document.find('v:components', NS)
+    components = copy.deepcopy(document.find('v:components', NS))
+    seen = set()
+    for node in list(components):
+        key = tuple(node.get(k) for k in ('group', 'name', 'version'))
+        if key in AUTHORED_COMPONENTS:
+            actual = hashlib.sha256(json.dumps(canonical(node), separators=(',', ':')).encode()).hexdigest()
+            if key in seen or actual != AUTHORED_COMPONENTS[key]:
+                raise ValueError('Authored dependency pins changed or duplicated')
+            seen.add(key)
+            components.remove(node)
+    if seen != set(AUTHORED_COMPONENTS):
+        raise ValueError('Authored dependency pin removed or coordinate changed')
+    # This remains the ORIGINAL committed-component digest, not a rebaseline.
     digest = hashlib.sha256(json.dumps(canonical(components), separators=(',', ':')).encode()).hexdigest()
     if digest != COMPONENTS_SHA256:
         raise ValueError('Published artifact/tool/POM verification data changed')
@@ -100,6 +122,18 @@ class DependencyVerificationContract(unittest.TestCase):
                 artifact[0].set('value', '0' * 64)
             else:
                 document.find('v:configuration/v:verify-metadata', NS).text = 'false'
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                validate(document, self.at)
+
+    def test_authored_pin_removal_change_and_duplicate_are_rejected(self):
+        for change in ('remove', 'digest', 'duplicate', 'coordinate'):
+            document = copy.deepcopy(self.document)
+            parent = document.find('v:components', NS)
+            node = parent[-1]
+            if change == 'remove': parent.remove(node)
+            elif change == 'digest': node[0][0].set('value', '0' * 64)
+            elif change == 'duplicate': parent.append(copy.deepcopy(node))
+            else: node.set('version', 'unapproved')
             with self.subTest(change=change), self.assertRaises(ValueError):
                 validate(document, self.at)
 

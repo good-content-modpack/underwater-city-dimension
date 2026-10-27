@@ -1,5 +1,5 @@
 #A list of dimension IDs that should be affected by this definition.
-Dimensions = ["minecraft:overworld", "better_abyssal_city:abyssal"]
+Dimensions = ["minecraft:overworld", "better_abyssal_city:abyssal", "better_abyssal_city:metropolis_preview"]
 
 #Whether block physics should be enabled for the dimension(s).
 PhysicsEnabled = true

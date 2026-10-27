@@ -23,7 +23,7 @@ def findings(text, classified=None):
 
 
 def verify():
-    path=BASE / 'runtime/structural/logs/latest.log'
+    path=BASE / 'client/structural/logs/latest.log'
     text=path.read_text(); accepted=classifications(text)
     issues=findings(text,accepted)
     console=(BASE / 'review-client.log').read_text()

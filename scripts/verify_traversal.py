@@ -58,7 +58,7 @@ def findings(text, classified=None):
 
 
 def verify():
-    text=(BASE/'runtime/structural/logs/latest.log').read_text()
+    text=(BASE/'client/structural/logs/latest.log').read_text()
     accepted=classifications(text)
     issues=findings(text,accepted)
     console=(BASE/'traversal-client.log').read_text()

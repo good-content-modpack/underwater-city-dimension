@@ -13,7 +13,8 @@ from scenario_contract import ROOT, scenario
 from verify_runtime_log import execution_findings
 from review_client import deadline_exceeded
 
-OUT = Path('/home/dev/workspace_artifacts/reviews/abyssal-mvp')
+from work_paths import work_root
+OUT = work_root()
 FULL = re.compile(r'^.*ABYSSAL_COMPOSED_FULL seed=(-?\d+) styles=(\d+) chunks=(\d+) authored_cells=(\d+) native_structural_cells=(\d+) settled_ticks=(\d+) settled_native_checks=(\d+) settled_styles=(\d+)\s*$', re.MULTILINE)
 IDENTITY = re.compile(r'^Prototype source input SHA-256: ([a-f0-9]{64})$', re.MULTILINE)
 

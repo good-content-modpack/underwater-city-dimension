@@ -1,38 +1,76 @@
 #!/usr/bin/env python3
-"""POSIX record lock interoperable with the workspace Java FileChannel lock."""
+"""Project output lock; shared Forge record lock ONLY for explicit shared cache."""
+from contextlib import contextmanager, ExitStack
 import fcntl
 import hashlib
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
+from work_paths import ROOT, work_root, no_symlinks
 
-root = Path(__file__).resolve().parents[1]
-workspace = root.parents[1]
-state = workspace / '.worklane'
-if state.is_symlink():
-    raise SystemExit('Unsafe workspace lock directory')
-state.mkdir(exist_ok=True)
-def source_identity():
+
+def source_identity(root, output_root):
     digest = hashlib.sha256()
-    for path in sorted(root.rglob('*')):
-        relative = path.relative_to(root)
-        if any(part in {'.git', '.gradle', 'build', '__pycache__'} or part.startswith('run-') for part in relative.parts):
-            continue
-        if path.is_file():
+    # Prune rather than scanning generated worlds/caches on every invocation.
+    for directory, dirs, files in os.walk(root):
+        base = Path(directory)
+        dirs[:] = sorted(name for name in dirs if name not in {'.git', '.gradle', '.runtime', 'build', '__pycache__'}
+                         and not name.startswith('run-') and base / name != output_root)
+        for name in sorted(files):
+            path = base / name
+            relative = path.relative_to(root)
             digest.update(relative.as_posix().encode() + b'\0' + path.read_bytes())
     return digest.hexdigest()
 
-fd = os.open(state / 'forge-cache.lock', os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
-try:
-    print('Waiting for workspace Forge cache record lock', flush=True)
-    fcntl.lockf(fd, fcntl.LOCK_EX)
-    before = source_identity()
-    print(f'Prototype source input SHA-256: {before}', flush=True)
-    result = subprocess.call([str(root / 'gradlew'), '--no-daemon', *sys.argv[1:]], cwd=root)
-    if '--write-verification-metadata' not in sys.argv and source_identity() != before:
-        print('FAIL: authored inputs changed during verification; result is not acceptance', file=sys.stderr)
-        result = 1
-    raise SystemExit(result)
-finally:
-    os.close(fd)
+
+@contextmanager
+def locked(path, record=False):
+    no_symlinks(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
+            raise ValueError('Unsafe shared Gradle lock: expected owned regular file with one link')
+        (fcntl.lockf if record else fcntl.flock)(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def lock_plan(root, output_root, shared, actual_cache):
+    if shared not in ('true', 'false'):
+        raise ValueError('ABYSSAL_SHARED_GRADLE_CACHE must be true or false')
+    expected = Path.home() / '.gradle' if shared == 'true' else output_root / 'gradle-home'
+    if actual_cache is None or Path(actual_cache) != expected:
+        raise ValueError('Gradle cache differs from the explicitly selected owned isolation mode')
+    no_symlinks(expected)
+    plan = [(root / '.gradle/abyssal-build.lock', False)]
+    if shared == 'true':
+        # Genuine shared mutable Forge cache: retain interoperability with all
+        # remaining Java FileChannel/POSIX record-lock users during migration.
+        plan.append((root.parents[1] / '.worklane/forge-cache.lock', True))
+    return plan
+
+
+def main(args):
+    output_root = work_root()
+    plan = lock_plan(ROOT, output_root, os.environ.get('ABYSSAL_SHARED_GRADLE_CACHE', 'false'),
+                     os.environ.get('GRADLE_USER_HOME'))
+    with ExitStack() as stack:
+        for path, record in plan:
+            print('Waiting for ' + ('shared Forge cache record lock' if record else 'project output flock'), flush=True)
+            stack.enter_context(locked(path, record=record))
+        before = source_identity(ROOT, output_root)
+        print(f'Prototype source input SHA-256: {before}', flush=True)
+        result = subprocess.call([str(ROOT / 'gradlew'), '--no-daemon', '--max-workers=2', *args], cwd=ROOT)
+        if '--write-verification-metadata' not in args and source_identity(ROOT, output_root) != before:
+            print('FAIL: authored inputs changed during verification; result is not acceptance', file=sys.stderr)
+            result = 1
+        return result
+
+
+if __name__ == '__main__':
+    raise SystemExit(main(sys.argv[1:]))

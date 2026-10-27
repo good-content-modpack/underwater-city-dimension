@@ -10,7 +10,7 @@ import socket
 import struct
 import subprocess
 import time
-from review_client import ROOT, BASE, run, close, remove_idle_world
+from review_client import ROOT, BASE, run, close, require_fresh_world, require_absent, client_preflight
 from verify_traversal import verify
 
 CAPTURES=BASE/'traversal-captures'
@@ -27,14 +27,16 @@ def available_display():
 def main():
     if BASE.is_symlink(): raise RuntimeError('Unsafe traversal output root')
     BASE.mkdir(parents=True,exist_ok=True)
+    client_preflight(BASE, CAPTURES, 'traversal')
     from prepare_client_native import prepare
     libraries=prepare()
     run([str(ROOT/'scripts/gradle_isolated.sh'),'verifyFast','verifyWorld',
-         '-Pprofile=structural','-PemptyFixture=true'],BASE/'traversal-seed.log',600)
+         '-Pprofile=structural','-PemptyFixture=true'],BASE/'traversal-seed.log',600,
+        dict(os.environ, ABYSSAL_PREPARE_TARGET='gametest'))
     source=BASE/'gametest/structural/world'
-    target=BASE/'runtime/structural/saves/traversal-world'
+    target=BASE/'client/structural/saves/traversal-world'
     target.parent.mkdir(parents=True,exist_ok=True)
-    remove_idle_world(target)
+    require_fresh_world(target)
     fd=os.open(source/'session.lock',os.O_RDWR|os.O_NOFOLLOW)
     try:
         fcntl.lockf(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -42,26 +44,26 @@ def main():
     finally: os.close(fd)
     if any(target.glob('dimensions/better_abyssal_city/abyssal/region/*.mca')):
         raise RuntimeError('Ordinary traversal requires no pre-generated Abyssal regions')
-    if CAPTURES.is_symlink(): raise RuntimeError('Unsafe native traversal capture path')
-    if CAPTURES.exists(): shutil.rmtree(CAPTURES)
+    require_absent(CAPTURES)
     CAPTURES.mkdir()
-    (BASE/'runtime/structural/options.txt').write_text(
+    with (BASE/'client/structural/options.txt').open('x') as options:
+        options.write(
         'renderDistance:8\nsimulationDistance:6\nmaxFps:30\nfullscreen:false\n'
         'onboardAccessibility:false\nshowAutosaveIndicator:false\ntutorialStep:none\npauseOnLostFocus:false\n'
         'soundCategory_music:0.0\n')
     auth=BASE/'tmp/traversal.xauthority'; auth.parent.mkdir(parents=True,exist_ok=True)
-    auth.touch(mode=0o600); os.chmod(auth,0o600)
+    auth.touch(mode=0o600,exist_ok=False); os.chmod(auth,0o600)
     display=available_display()
     subprocess.run(['xauth','-f',str(auth),'add','127.0.0.1:'+str(display),'.',secrets.token_hex(16)],
                    check=True,timeout=10,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-    with (BASE/'traversal-xvfb.log').open('wb') as output:
+    with (BASE/'traversal-xvfb.log').open('xb') as output:
         xvfb=subprocess.Popen(['Xvfb',':'+str(display),'-screen','0','1280x720x24',
                               '-nolock','-nolisten','unix','-nolisten','local','-listen','tcp','-auth',str(auth)],
                              stdout=output,stderr=subprocess.STDOUT,start_new_session=True)
         try:
             time.sleep(2)
             if xvfb.poll() is not None: raise RuntimeError('Owned native traversal display failed to start')
-            env=dict(os.environ,DISPLAY='127.0.0.1:'+str(display),XAUTHORITY=str(auth),
+            env=dict(os.environ,ABYSSAL_PREPARE_TARGET='client',DISPLAY='127.0.0.1:'+str(display),XAUTHORITY=str(auth),
                      LIBGL_ALWAYS_SOFTWARE='1',ALSOFT_DRIVERS='null',ALSOFT_CONF=str(ROOT/'harness/config/alsoft.conf'),
                      LD_LIBRARY_PATH=str(libraries)+(':'+os.environ['LD_LIBRARY_PATH'] if os.environ.get('LD_LIBRARY_PATH') else ''))
             run([str(ROOT/'scripts/gradle_isolated.sh'),'runClient','-Pprofile=structural','-PclientTraversal=true'],

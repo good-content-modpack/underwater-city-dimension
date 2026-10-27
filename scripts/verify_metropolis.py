@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Exact v12 native execution witnesses, never v11 counts or a human verdict."""
+import argparse
+import json
+from pathlib import Path
+import re
+from verify_runtime_log import diagnostics
+
+SCENARIOS = ('bootstrap', 'collision', 'structure', 'restart-write', 'restart-read')
+TEST_ID = 'metropolisgametests.metropolisgenerationcontract'
+IDENTITY = re.compile(r'^Prototype source input SHA-256: ([a-f0-9]{64})$', re.MULTILINE)
+
+
+def fields(record):
+    result = {}
+    for token in record.split():
+        key, value = token.split('=', 1)
+        if key in result:
+            raise ValueError('Duplicate native witness field: ' + key)
+        result[key] = value
+    return result
+
+
+def validate_native_witness(text, scenario, seed, palette='vanilla_core'):
+    """Task-local native body only: never a closed wrapper/copy qualification."""
+    if scenario not in SCENARIOS or palette not in ('vanilla_core', 'authored_modded'):
+        raise ValueError('Unknown v12 scenario/palette')
+    tests = re.findall(r'ABYSSAL_NATIVE_TEST id=(\S+) result=(\S+) required=(\S+)', text)
+    if tests != [(TEST_ID, 'PASS', 'true')]:
+        raise ValueError('Exact v12 native test identity/result differs')
+    if re.findall(r'All (\d+) required tests passed :\)', text) != ['1']:
+        raise ValueError('Expected exactly one required v12 test summary')
+    blocking = [row for row in diagnostics(text) if row['blocking']]
+    if blocking:
+        raise ValueError('Blocking native diagnostic: ' + blocking[0]['record'])
+    records = [fields(row) for row in re.findall(r'ABYSSAL_METROPOLIS (scenario=.+)$', text, re.MULTILINE)]
+    if len(records) != 1:
+        raise ValueError('Missing/duplicate v12 scenario witness')
+    result = records[0]
+    if result.get('scenario') != scenario or result.get('version') != '12' or result.get('seed') != str(seed):
+        raise ValueError('Native scenario/seed/version mismatch')
+    palettes = re.findall(r'ABYSSAL_METROPOLIS_PALETTE profile=(\S+) version=12 seed=(-?\d+) verified=true', text)
+    if palettes != [(palette, str(seed))]:
+        raise ValueError('Missing/duplicate actual generator palette verification')
+    if scenario == 'bootstrap':
+        for key in ('loaded_chunks', 'forced_chunks', 'explicit_full_requests'):
+            if result.get(key) != '0':
+                raise ValueError('Ordinary-loading bootstrap is not empty: ' + key)
+    else:
+        if result.get('forced_fixture') != 'true' or result.get('ordinary_loading') != 'false':
+            raise ValueError('Forced native fixtures cannot count as ordinary loading')
+        if scenario == 'collision':
+            if (result.get('fluid_control') != 'true'
+                    or re.fullmatch(r'[1-9][0-9]*', result.get('generated_source_interfaces', '')) is None):
+                raise ValueError('Missing verified vanilla flow control / generated source-interface activation')
+            if (result.get('buildings') != '48' or result.get('spines') != '3'
+                    or int(result.get('public_pieces', '0')) < 9
+                    or int(result.get('authored_rooms', '0')) < 288
+                    or int(result.get('room_targets', '0')) != int(result.get('authored_rooms', '0')) + 9
+                    or int(result.get('visits', '0')) <= 0 or int(result.get('shape_queries', '0')) <= 0
+                    or int(result.get('route_targets', '0')) <= 0 or int(result.get('minimum_settle_ticks', '0')) < 100
+                    or result.get('max_step') != '0.5' or result.get('owned_tickets') != '0'):
+                raise ValueError('Incomplete actual v12 collision/public-room/spine coverage')
+        elif scenario == 'structure':
+            counts = {}
+            for key in ('authored_cells', 'native_checks', 'settled_ticks', 'settling_checks',
+                        'generated_source_interfaces', 'requested_chunks', 'loaded_chunks_final', 'owned_tickets'):
+                value = result.get(key, '')
+                if re.fullmatch(r'0|[1-9][0-9]*', value) is None:
+                    raise ValueError('Missing/noncanonical full-city native count: ' + key)
+                counts[key] = int(value)
+            if (counts['native_checks'] < 100000 or counts['authored_cells'] < counts['native_checks']
+                    or counts['settled_ticks'] < 1200 or counts['settling_checks'] < 1200
+                    or result.get('coverage') != 'full' or counts['owned_tickets'] != 0
+                    or result.get('fluid_control') != 'true' or counts['generated_source_interfaces'] <= 0
+                    or counts['requested_chunks'] <= 0 or counts['loaded_chunks_final'] < counts['requested_chunks']):
+                raise ValueError('Incomplete full-city v12 structural/settling/fluid/ticket witness')
+        elif result.get('persisted_edits') != '2' or result.get('control_intact') != 'true' or 'edited' not in result or 'built' not in result:
+            raise ValueError('Incomplete v12 persisted construction/destruction witness')
+    # Native records may not supply their own wrapper authority/source identity.
+    result.pop('source_sha256', None)
+    return dict(result, palette_profile=palette, wrapper_acceptance=False)
+
+
+def validate(text, scenario, seed, palette='vanilla_core'):
+    """Default: exact closed successful unchanged wrapper AND strict native witnesses."""
+    identities = IDENTITY.findall(text)
+    if len(identities) != 1:
+        raise ValueError('Missing/ambiguous authored source identity')
+    if text.count('BUILD SUCCESSFUL') != 1 or 'BUILD FAILED' in text or 'FAIL: authored inputs changed' in text:
+        raise ValueError('v12 run did not finish with unchanged successful candidate')
+    result = validate_native_witness(text, scenario, seed, palette)
+    return dict(result, source_sha256=identities[0], wrapper_acceptance=True)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('log', type=Path)
+    parser.add_argument('--scenario', choices=SCENARIOS, required=True)
+    parser.add_argument('--seed', type=int, required=True)
+    parser.add_argument('--palette-profile', choices=('vanilla_core', 'authored_modded'), default='vanilla_core')
+    parser.add_argument('--task-witness-only', action='store_true',
+                        help='Validate only task-local native witnesses; wrapper_acceptance remains false, never copy eligible')
+    args = parser.parse_args()
+    verifier = validate_native_witness if args.task_witness_only else validate
+    print(json.dumps(verifier(args.log.read_text(errors='replace'), args.scenario, args.seed, args.palette_profile), indent=2))

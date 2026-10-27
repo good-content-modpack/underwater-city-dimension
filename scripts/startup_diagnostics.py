@@ -10,7 +10,8 @@ import re
 from prepare_dependencies import OUTPUT
 
 C2ME_SHA1='f70f85cfd8bfdc94bf608c7f527bb5f1fa8d1776'
-BASE=Path('/home/dev/workspace_artifacts/reviews/abyssal-mvp')
+from work_paths import work_root
+BASE=work_root()
 FORGE_LIBRARIES={
     'javafmllanguage':'0cf01e2179f72bd2829c65f5226d7dd0cfb6c686',
     'lowcodelanguage':'e3f96129ea14eba84316f2d69816253e228e6e4c',

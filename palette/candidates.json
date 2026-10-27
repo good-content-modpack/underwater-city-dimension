@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "name": "abyssal-industrial-metropolis",
+  "status": "authored-candidates-not-native-accepted",
+  "minecraft": "1.20.1",
+  "intent": "Purpose-built underwater industrial metropolis: broad industrial frames, pale institutional infill, monumental glazing, attached service galleries, legible district signage, localized decay; required dry circulation remains intact.",
+  "structural_policy": {
+    "core_materials": ["minecraft:deepslate_bricks", "minecraft:polished_deepslate", "minecraft:stone_bricks", "minecraft:glass"],
+    "native_physics_verified": false,
+    "mod_blocks_decorative_only": true,
+    "operating_contraptions_allowed": false,
+    "required_route_rule": "Continuous vanilla full-block floors and sealed full-block envelope; decorations cannot replace core, clear walking volume, or mandatory navigational markings. Vanilla cores are provisional, not a native physics guarantee.",
+    "decay_rule": "Apply only to explicit noncritical decorative surface masks; never remove or convert required route floor, core, pressure boundary or headroom. No random air carving on mandatory routes."
+  },
+  "profiles": {
+    "authored_modded": {
+      "automatic_fallback_allowed": false,
+      "missing_candidate_action": "abort-before-world-mutation",
+      "required_mods": ["createdeco", "immersive_weathering", "create", "moonlight"],
+      "description": "Authored industrial palette with provisional vanilla structural cores. Decorative-only does not mean optional dependency: every selected authored block/state must resolve."
+    },
+    "vanilla_core": {
+      "selection": "explicit-separate-profile-only-never-automatic-downgrade",
+      "candidate_material_source": "fallback",
+      "properties": {},
+      "description": "Explicitly requested separate core-only rendition using candidate fallback fields as vanilla material choices, not authored-profile error recovery. Validate all chosen vanilla IDs before mutation; preserve route reservations."
+    }
+  },
+  "missing_block_policy": {
+    "profile": "authored_modded",
+    "automatic_fallback_allowed": false,
+    "resolve_when": "Preflight every selected block and complete state against actual loaded server registry before any placement, without default-air registry lookup semantics.",
+    "invalid_id": "Abort authored generation before world mutation; report profile, candidate key, requested ID, exact artifact pin and remediation. Never substitute, omit or silently choose air.",
+    "invalid_property_or_value": "Abort authored generation before world mutation; report candidate, requested property/value and actual allowed state domain. Never strip guessed properties or substitute a fallback.",
+    "missing_required_vanilla_core": "Abort either profile before world mutation; report missing required vanilla ID.",
+    "mod_or_dependency_absent": "Abort authored generation actionably before world mutation; report missing mod/provider and pinned dependency closure. Instruct operator to install the exact isolated profile closure or explicitly select the separate vanilla_core profile; never select it automatically.",
+    "signage": "Geometry/color landmarks supplement decals but do not excuse missing selected authored blocks. Missing mandatory wayfinding is a generation error in either profile.",
+    "fallback_fields_apply_only_to": "Explicit vanilla_core profile; ignored for authored_modded error handling.",
+    "fallback_placement": "In explicitly selected vanilla_core only, vanilla material occupies approved decorative wall/skin cells, never reserved route air. Optional overlays in reserved air are omitted by the core profile's placement design, not by authored missing-block recovery."
+  },
+  "roles": {
+    "foundation": ["foundation_core"],
+    "frame": ["frame_core", "industrial_frame_skin"],
+    "shell": ["shell_core", "industrial_shell_skin"],
+    "infill": ["pale_infill", "aged_infill"],
+    "glazing": ["glazing_core", "industrial_glazing_skin"],
+    "walkway": ["walkway_core", "gallery_skin"],
+    "trim": ["metal_trim"],
+    "signage": ["warning_decal", "right_decal"],
+    "weathering": ["rusted_plate", "waxed_rusted_plate", "mossy_infill", "cracked_infill"]
+  },
+  "candidates": [
+    {"key":"foundation_core", "block":"minecraft:deepslate_bricks", "properties":{}, "use":"provisional-vanilla-core", "fallback":"minecraft:stone_bricks"},
+    {"key":"frame_core", "block":"minecraft:polished_deepslate", "properties":{}, "use":"provisional-vanilla-core", "fallback":"minecraft:stone_bricks"},
+    {"key":"shell_core", "block":"minecraft:stone_bricks", "properties":{}, "use":"provisional-vanilla-core", "fallback":"minecraft:deepslate_bricks"},
+    {"key":"glazing_core", "block":"minecraft:glass", "properties":{}, "use":"provisional-vanilla-envelope", "fallback":"minecraft:glass"},
+    {"key":"walkway_core", "block":"minecraft:polished_deepslate", "properties":{}, "use":"provisional-vanilla-full-floor", "fallback":"minecraft:stone_bricks"},
+    {"key":"industrial_frame_skin", "block":"createdeco:industrial_iron_sheet_metal", "properties":{"axis":"y"}, "use":"decorative-cladding-only", "fallback":"minecraft:polished_deepslate", "registration_evidence":"BlockRegistry.registerSheetMetal -> api.SheetMetal; Industrial Iron in ItemRegistry.METAL_TYPES", "risks":["native-physics-unverified"]},
+    {"key":"industrial_shell_skin", "block":"createdeco:industrial_iron_hull", "properties":{"facing":"north"}, "use":"decorative-cladding-only", "fallback":"minecraft:polished_deepslate", "registration_evidence":"BlockRegistry.registerHulls -> api.Hulls.build", "risks":["custom-hollow-shape", "orient-per-surface", "not-pressure-boundary"]},
+    {"key":"pale_infill", "block":"createdeco:pearl_bricks", "properties":{}, "use":"decorative-infill-backed-by-core", "fallback":"minecraft:stone_bricks", "registration_evidence":"BlockRegistry.BRICK_COLORS -> registerBricks -> api.Bricks"},
+    {"key":"aged_infill", "block":"createdeco:mossy_pearl_bricks", "properties":{}, "use":"decorative-infill-backed-by-core", "fallback":"minecraft:mossy_stone_bricks", "registration_evidence":"BlockRegistry.registerBricks -> api.Bricks mossy variant"},
+    {"key":"industrial_glazing_skin", "block":"createdeco:industrial_iron_window", "properties":{}, "use":"optional-window-decoration-not-sole-seal", "fallback":"minecraft:glass", "registration_evidence":"api.Windows -> WindowBlock, BlockRegistry.INDUSTRIAL_IRON_WINDOW", "risks":["native-fluid-and-physics-unverified", "do-not-substitute-pane"]},
+    {"key":"gallery_skin", "block":"createdeco:industrial_iron_catwalk", "properties":{"bottom":"false", "waterlogged":"false"}, "use":"optional-gallery-outside-required-route-volume", "fallback":"minecraft:polished_deepslate", "registration_evidence":"BlockRegistry -> api.Catwalks -> CatwalkBlock", "risks":["thin-shape", "waterloggable", "neighbor-updates", "never-sole-required-floor"]},
+    {"key":"metal_trim", "block":"createdeco:industrial_iron_sheet_metal", "properties":{"axis":"x"}, "use":"noncritical-structural-looking-trim", "fallback":"minecraft:polished_deepslate", "registration_evidence":"api.SheetMetal", "risks":["not-load-bearing-acceptance"]},
+    {"key":"warning_decal", "block":"createdeco:decal_warning", "properties":{"face":"wall", "facing":"north"}, "use":"optional-supported-wall-marking", "fallback":"minecraft:yellow_concrete", "registration_evidence":"BlockRegistry.registerDecals -> api.Decals -> DecalBlock", "risks":["thin-shape", "support-and-orientation-required", "fallback-only-in-approved-wall-cell"]},
+    {"key":"right_decal", "block":"createdeco:decal_right", "properties":{"face":"wall", "facing":"north"}, "use":"optional-supported-wall-marking", "fallback":"minecraft:cyan_concrete", "registration_evidence":"api.Decals", "risks":["rotate-with-route-direction", "not-sole-wayfinding"]},
+    {"key":"rusted_plate", "block":"immersive_weathering:rusted_plate_iron", "properties":{}, "use":"noncritical-flooded-surface-patch", "fallback":"minecraft:brown_terracotta", "registration_evidence":"reg.ModBlocks static initializer -> regWithItem(rusted_plate_iron)", "risks":["weathering-interactions", "not-core"]},
+    {"key":"waxed_rusted_plate", "block":"immersive_weathering:waxed_rusted_plate_iron", "properties":{}, "use":"preferred-authored-rust-decoration", "fallback":"minecraft:brown_terracotta", "registration_evidence":"reg.ModBlocks static initializer -> regWithItem(waxed_rusted_plate_iron)", "risks":["wax-is-not-global-immutability", "player-scraping-and-pack-interactions-unverified"]},
+    {"key":"mossy_infill", "block":"immersive_weathering:mossy_bricks", "properties":{}, "use":"noncritical-aged-infill", "fallback":"minecraft:mossy_stone_bricks", "registration_evidence":"reg.ModBlocks static initializer -> regWithItem(mossy_bricks)", "risks":["moss-and-crack-interactions", "no-live-growth-in-required-headroom"]},
+    {"key":"cracked_infill", "block":"immersive_weathering:cracked_bricks", "properties":{}, "use":"noncritical-aged-infill", "fallback":"minecraft:cracked_stone_bricks", "registration_evidence":"reg.ModBlocks static initializer -> regWithItem(cracked_bricks)", "risks":["no-decay-holes-in-route-core"]}
+  ],
+  "runtime_acceptance_required": ["exact-registry-and-state-domain-preflight", "collision-and-fluid-boundary-tests", "block-entity-inventory", "random-and-neighbor-tick-tests", "unload-reload-weathering-test", "structural-mod-support-collapse-test", "dry-route-connectivity-and-headroom-after-decay", "human-in-game-visual-review"]
+}
