@@ -50,6 +50,8 @@ public final class MetropolisStructuralChecks {
         final List<BlockPos> managedPositions=new ArrayList<>();final Set<ChunkPos> owned=new HashSet<>();
         final Map<ChunkPos,CompletableFuture<Either<ChunkAccess,ChunkHolder.ChunkLoadingFailure>>> pending=new LinkedHashMap<>();
         int requested,loaded,column,cell,phase;long authored,checks,settlingChecks,settleStart;byte[] raster;boolean done,fluidStarted;
+        MetropolisSignPhysicsChecks signControls;
+        MetropolisSignPhysicsChecks.Receipt signReceipt;
         final CityPlanner.Material[] materials=CityPlanner.Material.values();
         Sweep(GameTestHelper helper,ServerLevel world,RBPLevel nativeLevel) {
             this.helper=helper;this.world=world;this.nativeLevel=nativeLevel;
@@ -60,7 +62,7 @@ public final class MetropolisStructuralChecks {
             for(var c:b.columns()) for(int dx=-1;dx<=1;dx++) for(int dz=-1;dz<=1;dz++) padded.add(new MetropolisBlueprint.ChunkColumn(c.x()+dx,c.z()+dz));
             columns=padded.stream().sorted(Comparator.comparingInt(MetropolisBlueprint.ChunkColumn::z).thenComparingInt(MetropolisBlueprint.ChunkColumn::x)).toList();
         }
-        void release() { for(var p:owned) world.setChunkForced(p.x,p.z,false);owned.clear(); }
+        void release() { try {if(signControls!=null)signControls.close();} finally {for(var p:owned) world.setChunkForced(p.x,p.z,false);owned.clear();} }
         void start() {
             helper.onEachTick(()->{if(done)return;try {step();}catch(RuntimeException error){done=true;release();helper.fail(error.toString());}});
             helper.runAtTickTime(23998,()->{if(!done){done=true;release();helper.fail("Full v12 structural envelope timed out phase="+phase+" column="+column+" authored="+authored+" checks="+checks);}});
@@ -69,7 +71,10 @@ public final class MetropolisStructuralChecks {
             var context=nativeLevel.getBlockContext(pos);
             if(!context.hasBlockDefinition()) throw new IllegalStateException("Unmanaged v12 architecture "+world.getBlockState(pos)+" at "+pos);
             var operation=nativeLevel.physics().physicsEngine().processBlock(nativeLevel,context,new BlockProcessingOptions(BlockProcessingDetail.NORMAL),result->{
-                if(result.operation()==ProcessedBlockOperation.CRUSH) throw new IllegalStateException("v12 crush at "+pos);
+                if(result.operation()==ProcessedBlockOperation.CRUSH) {
+                    MetropolisSupportDiagnostics.emitCallback(world,nativeLevel,pos,result.blockContext(),phase);
+                    throw new IllegalStateException("v12 crush at "+pos);
+                }
             });
             if(operation==ProcessedBlockOperation.FALL||operation==ProcessedBlockOperation.CRUSH) {
                 MetropolisSupportDiagnostics.emit(world,nativeLevel,pos,operation,phase);
@@ -81,6 +86,14 @@ public final class MetropolisStructuralChecks {
             while(iterator.hasNext()) {var e=iterator.next();if(e.getValue().isDone()) {e.getValue().join().left().orElseThrow();var p=e.getKey();if(!world.getForcedChunks().contains(p.toLong())) {world.setChunkForced(p.x,p.z,true);owned.add(p);}loaded++;iterator.remove();}}
             while(pending.size()<2&&requested<columns.size()) {var c=columns.get(requested++);var p=new ChunkPos(c.x(),c.z());pending.put(p,world.getChunkSource().getChunkFuture(p.x,p.z,ChunkStatus.FULL,true));}
             if(loaded<columns.size())return;
+            if(signReceipt==null) {
+                var fixture=columns.get(0);
+                if(signControls==null)signControls=new MetropolisSignPhysicsChecks(helper,world,nativeLevel,fixture.x(),fixture.z());
+                signReceipt=signControls.step();
+                if(signReceipt==null)return;
+                signReceipt.requireVerified();
+                log("stage=sign-controls "+signReceipt.logFields());
+            }
             if(!fluidStarted) {var first=columns.get(0);MetropolisFluidChecks.start(helper,world,first.x(),first.z());fluidStarted=true;}
             if(phase==1) {
                 long began=System.nanoTime();
@@ -118,9 +131,11 @@ public final class MetropolisStructuralChecks {
                     phase=1;settleStart=helper.getTick();log("stage=structure-settle authored_cells="+authored+" native_checks="+checks+" forced_chunks="+owned.size());
                 } else {
                     MetropolisFluidChecks.requireVerified(world);
+                    if(signReceipt==null)throw new IllegalStateException("Mandatory native sign controls missing");
+                    signReceipt.requireVerified();
                     int loadedFinal=world.getChunkSource().getLoadedChunksCount();done=true;release();
                     if(!world.getForcedChunks().isEmpty())throw new IllegalStateException("Structural fixture leaked forced tickets");
-                    log("scenario=structure version=12 seed="+world.getSeed()+" authored_cells="+authored+" native_checks="+checks+" settled_ticks=1200 settling_checks="+settlingChecks+" coverage=full forced_fixture=true ordinary_loading=false owned_tickets=0 fluid_control=true generated_source_interfaces="+MetropolisChunkGenerator.postprocessedSources()+" requested_chunks="+columns.size()+" loaded_chunks_final="+loadedFinal);
+                    log("scenario=structure version=12 seed="+world.getSeed()+" authored_cells="+authored+" native_checks="+checks+" settled_ticks=1200 settling_checks="+settlingChecks+" coverage=full forced_fixture=true ordinary_loading=false owned_tickets=0 fluid_control=true generated_source_interfaces="+MetropolisChunkGenerator.postprocessedSources()+" requested_chunks="+columns.size()+" loaded_chunks_final="+loadedFinal+" "+signReceipt.logFields());
                     helper.succeed();
                 }
             }

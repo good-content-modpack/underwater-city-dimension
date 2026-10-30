@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Synthetic v12 native/copy contracts. NO Gradle, Minecraft or native execution."""
 import json
+import re
 import os
 from pathlib import Path
 import tempfile
@@ -20,7 +21,7 @@ def fixture_log(scenario='bootstrap', seed=7182, palette='vanilla_core'):
     fields = {
         'bootstrap': 'loaded_chunks=0 forced_chunks=0 explicit_full_requests=0',
         'collision': 'fluid_control=true generated_source_interfaces=12345 buildings=48 spines=3 public_pieces=9 authored_rooms=400 room_targets=409 visits=123 shape_queries=999 route_targets=1000 minimum_settle_ticks=100 max_step=0.5 forced_fixture=true ordinary_loading=false owned_tickets=0',
-        'structure': 'authored_cells=1000000 native_checks=100000 settled_ticks=1200 settling_checks=1200 coverage=full forced_fixture=true ordinary_loading=false owned_tickets=0 fluid_control=true generated_source_interfaces=12345 requested_chunks=2048 loaded_chunks_final=2048',
+        'structure': 'authored_cells=1000000 native_checks=100000 settled_ticks=1200 settling_checks=1200 coverage=full forced_fixture=true ordinary_loading=false owned_tickets=0 fluid_control=true generated_source_interfaces=12345 requested_chunks=2048 loaded_chunks_final=2048 sign_shape_control=true sign_orientations=4 sign_mounted=4 sign_detached=4 sign_unsupported=4 sign_scope_negatives=5 sign_crush=0 sign_fixture_restored=true sign_fixture_cells=1000 sign_fixture_restored_cells=1000 sign_owned_tickets=0',
         'restart-write': 'edited=123 built=456 persisted_edits=2 control_intact=true forced_fixture=true ordinary_loading=false',
         'restart-read': 'edited=123 built=456 persisted_edits=2 control_intact=true forced_fixture=true ordinary_loading=false',
     }
@@ -196,6 +197,63 @@ class MetropolisNativeContracts(unittest.TestCase):
             for verifier in (validate_native_witness, validate):
                 with self.subTest(text=text, verifier=verifier.__name__), self.assertRaises(ValueError):
                     verifier(text, 'structure', 7182)
+
+    def test_sign_controls_required_canonical_unique_in_both_modes(self):
+        original = fixture_log('structure')
+        integers = dict(sign_orientations='4', sign_mounted='4', sign_detached='4',
+                        sign_unsupported='4', sign_scope_negatives='5', sign_crush='0',
+                        sign_fixture_cells='1000', sign_fixture_restored_cells='1000', sign_owned_tickets='0')
+        values = dict(integers, sign_shape_control='true', sign_fixture_restored='true')
+        mutations = []
+        for key, value in values.items():
+            token = key + '=' + value
+            mutations.extend((original.replace(token, ''), original.replace(token, token + ' ' + token),
+                              original.replace(token, token + ' ' + key + '=false')))
+        for key, value in integers.items():
+            for wrong in ('-1', '-0', '+' + value, '0' + value, value + '.0', '1_000',
+                          'nan', 'true', 'False', '\u0661', '1e3'):
+                mutations.append(original.replace(key + '=' + value, key + '=' + wrong))
+        for key in ('sign_shape_control', 'sign_fixture_restored'):
+            for wrong in ('false', 'True', 'TRUE', 'False', '1', '0', 'yes'):
+                mutations.append(original.replace(key + '=true', key + '=' + wrong))
+        for text in mutations:
+            for verifier in (validate_native_witness, validate):
+                with self.subTest(text=text, verifier=verifier.__name__), self.assertRaises(ValueError):
+                    verifier(text, 'structure', 7182)
+
+    def test_sign_controls_exact_counts_and_positive_equal_restoration(self):
+        original = fixture_log('structure')
+        expected = dict(sign_orientations=4, sign_mounted=4, sign_detached=4,
+                        sign_unsupported=4, sign_scope_negatives=5, sign_crush=0, sign_owned_tickets=0)
+        invalid = []
+        for key, value in expected.items():
+            for wrong in (value + 1, max(0, value - 1)):
+                if wrong != value:
+                    invalid.append(original.replace(f'{key}={value}', f'{key}={wrong}'))
+        invalid.extend((original.replace('sign_fixture_cells=1000', 'sign_fixture_cells=0'),
+                        original.replace('sign_fixture_restored_cells=1000', 'sign_fixture_restored_cells=0'),
+                        original.replace('sign_fixture_restored_cells=1000', 'sign_fixture_restored_cells=999'),
+                        original.replace('sign_fixture_cells=1000', 'sign_fixture_cells=1001'),
+                        original.replace('sign_fixture_cells=1000', 'sign_fixture_cells=0')
+                                .replace('sign_fixture_restored_cells=1000', 'sign_fixture_restored_cells=0')))
+        for verifier in (validate_native_witness, validate):
+            for text in invalid:
+                with self.subTest(text=text, verifier=verifier.__name__), self.assertRaises(ValueError):
+                    verifier(text, 'structure', 7182)
+            # Restoration is based on real observed N, not a guessed fixed fixture size.
+            minimum = original.replace('sign_fixture_cells=1000', 'sign_fixture_cells=1').replace(
+                'sign_fixture_restored_cells=1000', 'sign_fixture_restored_cells=1')
+            result = verifier(minimum, 'structure', 7182)
+            self.assertEqual('1', result['sign_fixture_cells'])
+            self.assertEqual('1', result['sign_fixture_restored_cells'])
+            self.assertIs(result['wrapper_acceptance'], verifier is validate)
+
+    def test_old_structural_witness_without_sign_controls_is_not_promoted(self):
+        old = re.sub(r' sign_[a-z_]+=\S+', '', fixture_log('structure'))
+        self.assertNotIn('sign_', old)
+        for verifier in (validate_native_witness, validate):
+            with self.assertRaises(ValueError):
+                verifier(old, 'structure', 7182)
 
     def test_structural_settling_and_real_errors_not_waived(self):
         with self.assertRaises(ValueError):

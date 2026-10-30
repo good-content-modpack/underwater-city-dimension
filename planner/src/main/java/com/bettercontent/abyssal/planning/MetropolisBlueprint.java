@@ -19,13 +19,44 @@ public final class MetropolisBlueprint {
     }
     public record ChunkColumn(int x,int z) {}
     private record Staged(Phase phase, Placement placement) {}
+    /** Original panel bounds retained for architectural-delta audits, never placed. */
+    private final List<Placement> roofPanelSources,stairClearanceSources,stanchionPanelSources,colonnadePanelSources,shedPanelSources;
+    /** Exact original general hollow AIR, retained before gallery-floor colonnade authoring. */
+    private final List<Placement> galleryAirSources;
+    public List<Placement> galleryAirSources() { return galleryAirSources; }
+    public List<Placement> shedPanelSources() { return shedPanelSources; }
+    public List<Placement> colonnadePanelSources() { return colonnadePanelSources; }
+    public List<Placement> stanchionPanelSources() { return stanchionPanelSources; }
+    public List<Placement> roofPanelSources() { return roofPanelSources; }
+    public List<Placement> stairClearanceSources() { return stairClearanceSources; }
     private final Layout layout;
     private final List<Placement> placements;
     private final List<Piece> pieces;
     private final List<PublicRoom> rooms;
     private final List<WayfindingSign> signs;
     private final Map<Long,List<Placement>> index;
-    private MetropolisBlueprint(Layout layout,List<Staged> staged,List<Piece> pieces,List<PublicRoom> rooms,List<WayfindingSign> signs) {
+    private MetropolisBlueprint(Layout layout,List<Staged> staged,List<Piece> pieces,List<PublicRoom> rooms,List<WayfindingSign> signs,List<Placement> roofPanelSources) {
+        this(layout,staged,pieces,rooms,signs,roofPanelSources,List.of());
+    }
+    private MetropolisBlueprint(Layout layout,List<Staged> staged,List<Piece> pieces,List<PublicRoom> rooms,List<WayfindingSign> signs,List<Placement> roofPanelSources,List<Placement> stairClearanceSources) {
+        this(layout,staged,pieces,rooms,signs,roofPanelSources,stairClearanceSources,List.of());
+    }
+    private MetropolisBlueprint(Layout layout,List<Staged> staged,List<Piece> pieces,List<PublicRoom> rooms,List<WayfindingSign> signs,List<Placement> roofPanelSources,List<Placement> stairClearanceSources,List<Placement> stanchionPanelSources) {
+        this(layout,staged,pieces,rooms,signs,roofPanelSources,stairClearanceSources,stanchionPanelSources,List.of());
+    }
+    private MetropolisBlueprint(Layout layout,List<Staged> staged,List<Piece> pieces,List<PublicRoom> rooms,List<WayfindingSign> signs,List<Placement> roofPanelSources,List<Placement> stairClearanceSources,List<Placement> stanchionPanelSources,List<Placement> colonnadePanelSources) {
+        this(layout,staged,pieces,rooms,signs,roofPanelSources,stairClearanceSources,stanchionPanelSources,colonnadePanelSources,List.of());
+    }
+    private MetropolisBlueprint(Layout layout,List<Staged> staged,List<Piece> pieces,List<PublicRoom> rooms,List<WayfindingSign> signs,List<Placement> roofPanelSources,List<Placement> stairClearanceSources,List<Placement> stanchionPanelSources,List<Placement> colonnadePanelSources,List<Placement> shedPanelSources) {
+        this(layout,staged,pieces,rooms,signs,roofPanelSources,stairClearanceSources,stanchionPanelSources,colonnadePanelSources,shedPanelSources,List.of());
+    }
+    private MetropolisBlueprint(Layout layout,List<Staged> staged,List<Piece> pieces,List<PublicRoom> rooms,List<WayfindingSign> signs,List<Placement> roofPanelSources,List<Placement> stairClearanceSources,List<Placement> stanchionPanelSources,List<Placement> colonnadePanelSources,List<Placement> shedPanelSources,List<Placement> galleryAirSources) {
+        this.galleryAirSources=List.copyOf(galleryAirSources);
+        this.shedPanelSources=List.copyOf(shedPanelSources);
+        this.colonnadePanelSources=List.copyOf(colonnadePanelSources);
+        this.roofPanelSources=List.copyOf(roofPanelSources);
+        this.stairClearanceSources=List.copyOf(stairClearanceSources);
+        this.stanchionPanelSources=List.copyOf(stanchionPanelSources);
         this.layout=layout;
         placements=staged.stream().sorted(Comparator.comparing(Staged::phase)).map(Staged::placement).toList();
         this.pieces=List.copyOf(pieces); this.rooms=List.copyOf(rooms); this.signs=List.copyOf(signs);
@@ -34,7 +65,7 @@ public final class MetropolisBlueprint {
             for(int x=Math.floorDiv(p.box().x0(),16);x<=Math.floorDiv(p.box().x1()-1,16);x++)
                 mutable.computeIfAbsent(key(x,z),k->new ArrayList<>()).add(p);
         Map<Long,List<Placement>> frozen=new HashMap<>(); mutable.forEach((k,v)->frozen.put(k,List.copyOf(v)));
-        index=Map.copyOf(frozen);
+        index=Collections.unmodifiableMap(new HashMap<>(Map.copyOf(frozen)));
     }
     private static long key(int x,int z) { return ((long)x<<32)^(z&0xffffffffL); }
     public Layout layout() { return layout; }
@@ -57,7 +88,151 @@ public final class MetropolisBlueprint {
             layout.routes().stream().map(r->new Connection(r.id(),r.from(),r.to(),r.kind())).toList());
     }
     public static MetropolisBlueprint build(Layout layout) { return new Writer(layout).build(); }
+    static List<Placement> loadingShedRidges(List<Placement> all) {
+        return all.stream().filter(p->p.material()==Material.FRAME&&p.id().contains("/roof/loading_shed/ridge/")).toList();
+    }
+    static List<Placement> axisVicinity(MetropolisBlueprint baseline,int x,int z) {
+        return axisVicinity(baseline.placements(),(cx,cz)->baseline.chunk(cx,cz).placements(),x,z);
+    }
+    static List<Placement> axisVicinity(List<Placement> all,java.util.function.BiFunction<Integer,Integer,List<Placement>> chunk,int x,int z) {
+        // Constructor indexes are ordered subsequences. Never merge cross-chunk lists.
+        int cx=Math.floorDiv(x-1,16),cz=Math.floorDiv(z-1,16);
+        List<Placement> candidates=cx==Math.floorDiv(x+1,16)&&cz==Math.floorDiv(z+1,16)?chunk.apply(cx,cz):all;
+        return candidates.stream().filter(p->p.box().x0()<=x+1&&p.box().x1()>x-1&&p.box().z0()<=z+1&&p.box().z1()>z-1).toList();
+    }
+    private static Placement foundationWinner(List<Placement> column,int x,int y,int z) {
+        for(int i=column.size()-1;i>=0;i--)if(column.get(i).box().contains(x,y,z))return column.get(i);return null;
+    }
+    // Package-visible so destructive synthetic tests exercise the ACTUAL whole
+    // axis guard, not a test-only approximation or a shortened beam rule.
+    static boolean atriumUnderpinClear(String owner,Box candidate,List<Piece> pieces,Map<Long,List<Box>> masks,java.util.function.BiFunction<Integer,Integer,List<Placement>> chunk) {
+        List<Piece> vicinity=pieces.stream().filter(p->p.bounds().x0()<candidate.x1()&&p.bounds().x1()>candidate.x0()&&p.bounds().z0()<candidate.z1()&&p.bounds().z1()>candidate.z0()).toList();
+        for(int y=candidate.y0();y<candidate.y1();y++)for(int z=candidate.z0();z<candidate.z1();z++)for(int x=candidate.x0();x<candidate.x1();x++) {
+            for(Box mask:masks.getOrDefault(key(Math.floorDiv(x,16),Math.floorDiv(z,16)),List.of()))if(mask.contains(x,y,z))return false;
+            Placement prior=foundationWinner(chunk.apply(Math.floorDiv(x,16),Math.floorDiv(z,16)),x,y,z);
+            if(prior!=null&&prior.material()==Material.FRAME)continue; // No voxel delta, never an AIR/clearance waiver.
+            if(prior!=null)return false; // Only unauthored ocean may become new steel.
+            for(Piece piece:vicinity)if(!piece.id().equals(owner)&&piece.bounds().contains(x,y,z))return false;
+            for(int dz=-1;dz<=1;dz++)for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++) {
+                Placement p=foundationWinner(chunk.apply(Math.floorDiv(x+dx,16),Math.floorDiv(z+dz,16)),x+dx,y+dy,z+dz);
+                if(p!=null&&(p.material()==Material.GLASS||p.material()==Material.INDUSTRIAL_GLAZING||p.material()==Material.PALE_INFILL))return false;
+            }
+        }
+        return true;
+    }
+    private static boolean galleryFloor(Placement p,String owner) {
+        return p!=null&&p.material()==Material.FRAME&&(p.id().startsWith(owner+"/gallery/")||p.id().startsWith(owner+"/gallery-link/")||p.id().equals(owner+"/gallery-landing"));
+    }
+    // Stable pre-gallery snapshot only: a rejected late cell cannot leave an admitted fragment.
+    static boolean galleryColumnClear(String owner,Box shell,Box column,List<Piece> pieces,Map<Long,List<Box>> masks,java.util.function.BiFunction<Integer,Integer,List<Placement>> chunk) {
+        int x=column.x0(),z=column.z0(),base=shell.y0();
+        if(column.x1()!=x+1||column.z1()!=z+1||column.y0()!=base+1||column.y1()!=base+8||x<shell.x0()||x>=shell.x1()||z<shell.z0()||z>=shell.z1())return false;
+        if((Math.floorMod(x-shell.x0(),4)!=0&&x!=shell.x1()-1)||(Math.floorMod(z-shell.z0(),4)!=0&&z!=shell.z1()-1))return false;
+        Placement floor=foundationWinner(chunk.apply(Math.floorDiv(x,16),Math.floorDiv(z,16)),x,base,z);
+        if(floor==null||floor.material()!=Material.WALL||!floor.id().equals(owner+"/shell")||!galleryFloor(foundationWinner(chunk.apply(Math.floorDiv(x,16),Math.floorDiv(z,16)),x,base+8,z),owner))return false;
+        for(int y=-48;y<base;y++){Placement p=foundationWinner(chunk.apply(Math.floorDiv(x,16),Math.floorDiv(z,16)),x,y,z);if(p==null||p.material()!=Material.FRAME)return false;}
+        for(int y=column.y0();y<column.y1();y++) {
+            for(Box mask:masks.getOrDefault(key(Math.floorDiv(x,16),Math.floorDiv(z,16)),List.of()))if(mask.contains(x,y,z))return false;
+            Placement prior=foundationWinner(chunk.apply(Math.floorDiv(x,16),Math.floorDiv(z,16)),x,y,z);
+            if(prior!=null&&prior.material()==Material.FRAME)continue;
+            if(prior==null||prior.material()!=Material.AIR||!prior.id().equals(owner+"/air"))return false;
+            for(Piece piece:pieces)if(!piece.id().equals(owner)&&piece.bounds().contains(x,y,z))return false;
+            for(int dz=-1;dz<=1;dz++)for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++) {
+                Placement p=foundationWinner(chunk.apply(Math.floorDiv(x+dx,16),Math.floorDiv(z+dz,16)),x+dx,y+dy,z+dz);
+                if(p!=null&&(p.material()==Material.GLASS||p.material()==Material.INDUSTRIAL_GLAZING||p.material()==Material.PALE_INFILL))return false;
+            }
+        }
+        return true;
+    }
+    // Upward contact geometry only. Native attachment/carrying capacity is independently tested.
+    static boolean upperLampHangerClear(String owner,Box shell,Placement light,Box gap,List<Piece> pieces,Map<Long,List<Box>> masks,java.util.function.BiFunction<Integer,Integer,List<Placement>> chunk) {
+        int x=gap.x0(),z=gap.z0(),base=shell.y0();
+        if(!owner.endsWith("/public-atrium")||gap.x1()!=x+1||gap.z1()!=z+1||gap.y0()!=base+15||gap.y1()!=base+16)return false;
+        Box lampBox=new Box(x,base+14,z,x+1,base+15,z+1);
+        if(light.material()!=Material.LIGHT||!light.id().equals(owner+"/lamp/"+x+"/"+z)||!light.box().equals(lampBox)||!light.equals(foundationWinner(chunk.apply(Math.floorDiv(x,16),Math.floorDiv(z,16)),x,base+14,z)))return false;
+        Box air=new Box(shell.x0()+1,base+1,shell.z0()+1,shell.x1()-1,shell.y1()-1,shell.z1()-1);
+        if(!air.contains(x,base+15,z)||shell.y1()!=base+17)return false;
+        Placement roof=foundationWinner(chunk.apply(Math.floorDiv(x,16),Math.floorDiv(z,16)),x,base+16,z);
+        if(roof==null||roof.material()!=Material.WALL||!roof.id().equals(owner+"/shell")||!roof.box().equals(shell))return false;
+        for(Box mask:masks.getOrDefault(key(Math.floorDiv(x,16),Math.floorDiv(z,16)),List.of()))if(mask.contains(x,base+15,z))return false;
+        Placement prior=foundationWinner(chunk.apply(Math.floorDiv(x,16),Math.floorDiv(z,16)),x,base+15,z);
+        if(prior==null||prior.material()!=Material.AIR||!prior.id().equals(owner+"/air")||!prior.box().equals(air))return false;
+        for(Piece piece:pieces)if(!piece.id().equals(owner)&&piece.bounds().contains(x,base+15,z))return false;
+        for(int dz=-1;dz<=1;dz++)for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++) {
+            Placement p=foundationWinner(chunk.apply(Math.floorDiv(x+dx,16),Math.floorDiv(z+dz,16)),x+dx,base+15+dy,z+dz);
+            if(p!=null&&(p.material()==Material.GLASS||p.material()==Material.INDUSTRIAL_GLAZING||p.material()==Material.PALE_INFILL))return false;
+        }
+        return true;
+    }
+    static boolean foundationAxisClear(Parcel parcel,int x,int z,List<Placement> column,List<Piece> pieces,List<Box> masks) {
+        Box c=parcel.bounds();
+        if(c.y0()<=-48||x<c.x0()||x>=c.x1()||z<c.z0()||z>=c.z1()||Math.floorMod(x-c.x0(),4)!=0||Math.floorMod(z-c.z0(),4)!=0)return false;
+        for(int y=-48;y<c.y0();y++) {
+            for(Box guard:masks)if(guard.contains(x,y,z))return false;
+            Placement p=foundationWinner(column,x,y,z);
+            if(p!=null&&(Writer.furnishing(p)||!Writer.solidFloor(p.material())))return false;
+            // Existing identical steel has no voxel delta. Every changed cell
+            // is forbidden inside ANY other piece, including lower-band hulls.
+            if(p==null||p.material()!=Material.FRAME)for(Piece piece:pieces)if(!piece.id().equals(parcel.id())&&piece.bounds().contains(x,y,z))return false;
+        }
+        return true;
+    }
+    static boolean monitorAxisClear(Parcel parcel,int x,int z,int top,List<Placement> column,List<Piece> pieces,List<Box> masks) {
+        Box c=parcel.bounds();if(top<=c.y1()||x<c.x0()||x>=c.x1()||z<c.z0()||z>=c.z1())return false;
+        for(int y=-48;y<top;y++) {
+            for(Box guard:masks)if(guard.contains(x,y,z))return false;
+            Placement p=foundationWinner(column,x,y,z);
+            if(y>=c.y1()&&(p==null||p.material()!=Material.FRAME))return false;
+            if(p==null&&y>=c.y0())return false;
+            if(p!=null&&(Writer.furnishing(p)||(!Writer.solidFloor(p.material())&&!(p.material()==Material.AIR&&(p.id().startsWith(parcel.id()+"/interior/")||p.id().startsWith(parcel.id()+"/stair-clearance/"))))))return false;
+            if(p==null||p.material()!=Material.FRAME)for(Piece piece:pieces)if(!piece.id().equals(parcel.id())&&piece.bounds().contains(x,y,z))return false;
+        }
+        return true;
+    }
+    private static boolean[] glassNeighborLayers(List<Placement> vicinity,int x,int z,int top) {
+        boolean[] layers=new boolean[top+50]; // Inclusive halo Y=-49..top.
+        for(int y=-49;y<=top;y++)for(int dz=-1;dz<=1;dz++)for(int dx=-1;dx<=1;dx++){Placement p=foundationWinner(vicinity,x+dx,y,z+dz);if(p!=null&&(p.material()==Material.GLASS||p.material()==Material.INDUSTRIAL_GLAZING))layers[y+49]=true;}
+        return layers;
+    }
+    static boolean monitorColonnadeAxisClear(Parcel parcel,int x,int z,int top,List<Placement> vicinity,List<Piece> pieces,List<Box> masks) {
+        boolean[] glassLayers=null;
+        Box c=parcel.bounds();if(top<=c.y1()||x<c.x0()||x>=c.x1()||z<c.z0()||z>=c.z1())return false;
+        for(int y=-48;y<top;y++) {
+            for(Box guard:masks)if(guard.contains(x,y,z))return false;
+            Placement p=foundationWinner(vicinity,x,y,z);
+            boolean ownVoid=p!=null&&p.material()==Material.AIR&&p.id().startsWith(parcel.id()+"/roof/")&&p.id().contains("/monitor-void");
+            if(y>=c.y1()&&(p==null||!(p.material()==Material.FRAME||ownVoid)))return false;
+            if(p==null&&y>=c.y0())return false;
+            if(p!=null&&(Writer.furnishing(p)||(!Writer.solidFloor(p.material())&&!(p.material()==Material.AIR&&(p.id().startsWith(parcel.id()+"/interior/")||p.id().startsWith(parcel.id()+"/stair-clearance/")||ownVoid)))))return false;
+            if(p==null||p.material()!=Material.FRAME) {
+                for(Piece piece:pieces)if(!piece.id().equals(parcel.id())&&piece.bounds().contains(x,y,z))return false;
+                // No changed state anywhere in any original glazing cell's
+                // 26-neighborhood: this is NOT an effective-strength collar.
+                if(glassLayers==null)glassLayers=glassNeighborLayers(vicinity,x,z,top);
+                int layer=y+49;if(glassLayers[layer-1]||glassLayers[layer]||glassLayers[layer+1])return false;
+            }
+        }
+        return true;
+    }
+    static boolean shedAxisClear(Parcel parcel,int x,int z,int top,List<Placement> vicinity,List<Piece> pieces,List<Box> masks) {
+        Box c=parcel.bounds();if(top<=c.y1()+1||x<c.x0()||x>=c.x1()||z<c.z0()||z>=c.z1())return false;
+        for(int y=-48;y<top;y++) {
+            for(Box guard:masks)if(guard.contains(x,y,z))return false;
+            Placement p=foundationWinner(vicinity,x,y,z);
+            boolean cap=p!=null&&p.material()==Material.INDUSTRIAL_CLADDING&&y==c.y1()&&p.id().equals(parcel.id()+"/roof/loading_shed/shed");
+            if(y==c.y1()&&!cap)return false;
+            if(y>c.y1()&&(p==null||p.material()!=Material.FRAME))return false;
+            if(p==null&&y>=c.y0())return false;
+            if(p!=null&&(Writer.furnishing(p)||(!Writer.solidFloor(p.material())&&!cap&&!(p.material()==Material.AIR&&(p.id().startsWith(parcel.id()+"/interior/")||p.id().startsWith(parcel.id()+"/stair-clearance/"))))))return false;
+            if(p==null||p.material()!=Material.FRAME) {
+                for(Piece piece:pieces)if(!piece.id().equals(parcel.id())&&piece.bounds().contains(x,y,z))return false;
+                for(int dz=-1;dz<=1;dz++)for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){Placement q=foundationWinner(vicinity,x+dx,y+dy,z+dz);if(q!=null&&(q.material()==Material.GLASS||q.material()==Material.INDUSTRIAL_GLAZING||q.material()==Material.PALE_INFILL))return false;}
+            }
+        }
+        return true;
+    }
     private static final class Writer {
+        private final List<Placement> roofPanelSources=new ArrayList<>();
         private final Layout layout;
         private final List<Staged> staged=new ArrayList<>();
         private final List<Piece> pieces=new ArrayList<>();
@@ -103,10 +278,22 @@ public final class MetropolisBlueprint {
             for(Point shaft:layout.verticalShafts()) { transitHub(shaft); tower(shaft); }
             // Resolve all existing phases first: neither a later opening nor furnishing may
             // silently invalidate the finite load grid. This is geometry, not stronger physics.
-            continuousPiers(new MetropolisBlueprint(layout,staged,pieces,rooms,signs));
+            continuousPiers(new MetropolisBlueprint(layout,staged,pieces,rooms,signs,roofPanelSources));
+            crownBearings(new MetropolisBlueprint(layout,staged,pieces,rooms,signs,roofPanelSources));
+            roofLoadPosts(new MetropolisBlueprint(layout,staged,pieces,rooms,signs,roofPanelSources));
+            partitionServiceGaps(new MetropolisBlueprint(layout,staged,pieces,rooms,signs,roofPanelSources));
             // Coffers must observe the final continuous steel caps, not the old slab breaks.
-            cofferedJoists(new MetropolisBlueprint(layout,staged,pieces,rooms,signs));
-            return new MetropolisBlueprint(layout,staged,pieces,rooms,signs);
+            cofferedJoists(new MetropolisBlueprint(layout,staged,pieces,rooms,signs,roofPanelSources));
+            // Resolve original coffers first: engineering the stair rail zone must
+            // not silently expand the old coffer/pier rosters into reserved AIR.
+            List<Placement> stairSources=stairSupports(new MetropolisBlueprint(layout,staged,pieces,rooms,signs,roofPanelSources));
+            foundationPiles(new MetropolisBlueprint(layout,staged,pieces,rooms,signs,roofPanelSources,stairSources));
+            List<Placement> monitorSources=monitorStanchions(new MetropolisBlueprint(layout,staged,pieces,rooms,signs,roofPanelSources,stairSources));
+            List<Placement> colonnadeSources=monitorBearings(new MetropolisBlueprint(layout,staged,pieces,rooms,signs,roofPanelSources,stairSources,monitorSources),true);
+            List<Placement> shedSources=shedBearings(new MetropolisBlueprint(layout,staged,pieces,rooms,signs,roofPanelSources,stairSources,monitorSources,colonnadeSources));
+            atriumUnderpin(new MetropolisBlueprint(layout,staged,pieces,rooms,signs,roofPanelSources,stairSources,monitorSources,colonnadeSources,shedSources));
+            List<Placement> gallerySources=galleryColonnade(new MetropolisBlueprint(layout,staged,pieces,rooms,signs,roofPanelSources,stairSources,monitorSources,colonnadeSources,shedSources));
+            return new MetropolisBlueprint(layout,staged,pieces,rooms,signs,roofPanelSources,stairSources,monitorSources,colonnadeSources,shedSources,gallerySources);
         }
         private static void indexMask(Map<Long,List<Box>> index,Box b) {
             for(int cz=Math.floorDiv(b.z0(),16);cz<=Math.floorDiv(b.z1()-1,16);cz++)
@@ -171,13 +358,21 @@ public final class MetropolisBlueprint {
             }
             return true;
         }
-        private void continuousPiers(MetropolisBlueprint baseline) {
+        private Map<Long,List<Box>> pierMasks(MetropolisBlueprint baseline) {
             Map<Long,List<Box>> masks=mandatoryMasks(baseline);
             for(Parcel p:layout.parcels()) {
                 Box b=p.bounds();int midZ=(b.z0()+b.z1()-1)/2;
                 indexMask(masks,new Box(b.x0(),b.y0()+1,midZ-2,b.x1(),b.y1()-1,midZ+3));
             }
             for(Placement p:baseline.placements()) if(accessFixture(p)) reserveAccess(baseline,masks,p);
+            for(PublicRoom room:baseline.rooms()) {
+                Point s=room.standing();
+                indexMask(masks,new Box(s.x(),s.y(),s.z(),s.x()+1,s.y()+2,s.z()+1));
+            }
+            return masks;
+        }
+        private void continuousPiers(MetropolisBlueprint baseline) {
+            Map<Long,List<Box>> masks=pierMasks(baseline);
             for(Parcel p:layout.parcels()) {
                 Box b=p.bounds();Set<Integer> xs=new TreeSet<>(),zs=new TreeSet<>();
                 for(int x=b.x0();x<b.x1();x+=8)xs.add(x);xs.add(b.x1()-1);
@@ -195,7 +390,369 @@ public final class MetropolisBlueprint {
                                 box(Phase.DETAIL,p.id()+"/load-pier/"+cx+"/"+cz+"/"+x+"/"+z,x,-48,z,1,b.y1()+48,1,Material.FRAME);
                             }
                 }
+                // Secondary edge-midpoint posts shorten finite paths to grounded
+                // columns. Never fill bay centers or widen these single-block axes.
+                for(int z=b.z0();z<b.z1();z+=4) for(int x=b.x0();x<b.x1();x+=4) {
+                    int dx=(x-b.x0())%8,dz=(z-b.z0())%8;
+                    if(!((dx==4&&dz==0)||(dx==0&&dz==4))||emitted.contains(key(x,z))) continue;
+                    if(pierAxisClear(baseline,masks,b,x,z)) {
+                        emitted.add(key(x,z));
+                        box(Phase.DETAIL,p.id()+"/load-pier/secondary/"+x+"/"+z,x,-48,z,1,b.y1()+48,1,Material.FRAME);
+                    }
+                }
             }
+        }
+        private void crownBearings(MetropolisBlueprint baseline) {
+            // A hollow crown's filled base alone is not a load path. Use only its
+            // actual vertical FRAME walls, at corners and wall midpoints, and
+            // reject the entire grounded axis on any protected cell, including
+            // above-roof voids. No glazing/roof-light or arbitrary roof infill.
+            Map<Long,List<Box>> masks=pierMasks(baseline);
+            for(Parcel parcel:layout.parcels()) {
+                Box b=parcel.bounds();Set<Long> emitted=new HashSet<>();
+                for(Placement shell:baseline.placements()) {
+                    String id=shell.id();Box c=shell.box();
+                    if(shell.material()!=Material.FRAME||c.y0()!=b.y1()||!id.startsWith(parcel.id()+"/roof/")
+                        ||!(id.endsWith("/clock-core")||id.endsWith("/monitor")||id.endsWith("/cap")||id.contains("/flue/"))) continue;
+                    int[] xs={c.x0(),(c.x0()+c.x1()-1)/2,c.x1()-1};
+                    int[] zs={c.z0(),(c.z0()+c.z1()-1)/2,c.z1()-1};
+                    for(int x:xs) for(int z:zs) {
+                        if(x!=c.x0()&&x!=c.x1()-1&&z!=c.z0()&&z!=c.z1()-1) continue;
+                        if(emitted.contains(key(x,z))||baseline.materialAt(x,b.y1(),z).orElse(null)!=Material.FRAME
+                            ||baseline.materialAt(x,b.y1()+1,z).orElse(null)!=Material.FRAME) continue;
+                        int top=b.y1()+2;
+                        while(top<c.y1()&&baseline.materialAt(x,top,z).orElse(null)==Material.FRAME) top++;
+                        Box axis=new Box(b.x0(),b.y0(),b.z0(),b.x1(),top,b.z1());
+                        if(!pierAxisClear(baseline,masks,axis,x,z)) continue;
+                        emitted.add(key(x,z));
+                        box(Phase.DETAIL,parcel.id()+"/crown-bearing/"+x+"/"+z,x,-48,z,1,top+48,1,Material.FRAME);
+                    }
+                }
+            }
+        }
+        private void roofLoadPosts(MetropolisBlueprint baseline) {
+            Map<Long,List<Box>> masks=pierMasks(baseline);
+            // Panel redesign does not waive any independent access/clearance mask.
+            Map<Long,List<Box>> roofGuards=new HashMap<>();
+            for(Piece piece:pieces) for(Box air:piece.clearance()) indexMask(roofGuards,air);
+            for(Placement p:baseline.placements()) {
+                if(p.material()==Material.AIR&&!p.id().contains("/interior/")&&!p.id().contains("/roof/")) indexMask(roofGuards,p.box());
+                if(accessFixture(p)) reserveAccess(baseline,roofGuards,p);
+            }
+            for(PublicRoom room:rooms) {Point s=room.standing();indexMask(roofGuards,new Box(s.x(),s.y(),s.z(),s.x()+1,s.y()+2,s.z()+1));}
+            Map<String,Set<Long>> cuts=new HashMap<>();List<Placement> posts=new ArrayList<>();
+            for(Parcel parcel:layout.parcels()) {
+                Box b=parcel.bounds();
+                for(Placement shell:baseline.placements()) {
+                    String id=shell.id();Box c=shell.box();
+                    if(shell.material()!=Material.FRAME||c.y0()!=b.y1()||!id.startsWith(parcel.id()+"/roof/")
+                        ||!(id.endsWith("/monitor")||id.endsWith("/cap"))) continue;
+                    String owner=id.substring(0,id.lastIndexOf('/')+1);
+                    for(int z=c.z0();z<c.z1();z++) for(int x=c.x0();x<c.x1();x++) {
+                        boolean gx=Math.floorMod(x-b.x0(),4)==0,gz=Math.floorMod(z-b.z0(),4)==0;
+                        boolean ex=x==c.x0()||x==c.x1()-1,ez=z==c.z0()||z==c.z1()-1;
+                        if(!((gx&&gz)||(ex&&gz)||(ez&&gx)||(ex&&ez))||!pierAxisClear(baseline,masks,b,x,z)) continue;
+                        boolean clear=true;
+                        for(int y=b.y1();y<c.y1();y++) {
+                            Placement prior=winning(baseline,x,y,z);
+                            if(protectedAt(roofGuards,x,y,z)||prior==null||!prior.id().startsWith(owner)
+                                ||!(prior.material()==Material.FRAME||prior.material()==Material.AIR||prior.material()==Material.INDUSTRIAL_GLAZING)) {clear=false;break;}
+                            for(Piece piece:pieces) for(Box air:piece.clearance()) if(air.contains(x,y,z)) clear=false;
+                            for(PublicRoom room:rooms) if(room.standing().x()==x&&room.standing().z()==z&&y>=room.standing().y()&&y<room.standing().y()+2) clear=false;
+                        }
+                        if(!clear) continue;
+                        cuts.computeIfAbsent(owner,k->new HashSet<>()).add(key(x,z));
+                        posts.add(new Placement(parcel.id()+"/roof-load-post/"+x+"/"+z,new Box(x,-48,z,x+1,c.y1(),z+1),Material.FRAME));
+                    }
+                }
+            }
+            // Re-author only owned void/glazing panels around actual posts before
+            // appending them. Keep phase/order; coalesce uncut east-west runs.
+            List<Staged> panels=new ArrayList<>();
+            for(Staged s:staged) {
+                Placement p=s.placement();Box c=p.box();Set<Long> axes=null;
+                if(p.material()==Material.AIR||p.material()==Material.INDUSTRIAL_GLAZING)
+                    for(var cut:cuts.entrySet()) if(p.id().startsWith(cut.getKey())) {axes=cut.getValue();break;}
+                boolean intersects=false;
+                if(axes!=null) for(int z=c.z0();z<c.z1();z++) for(int x=c.x0();x<c.x1();x++) if(axes.contains(key(x,z))) intersects=true;
+                if(!intersects) {panels.add(s);continue;}
+                roofPanelSources.add(p);
+                for(int z=c.z0();z<c.z1();z++) {
+                    int start=-1;
+                    for(int x=c.x0();x<=c.x1();x++) {
+                        boolean keep=x<c.x1()&&!axes.contains(key(x,z));
+                        if(keep&&start<0) start=x;
+                        if(!keep&&start>=0) {
+                            panels.add(new Staged(s.phase(),new Placement(p.id()+"/panel/"+start+"/"+z,new Box(start,c.y0(),z,x,c.y1(),z+1),p.material())));
+                            start=-1;
+                        }
+                    }
+                }
+            }
+            staged.clear();staged.addAll(panels);
+            for(Placement p:posts) staged.add(new Staged(Phase.DETAIL,p));
+        }
+        private void partitionServiceGaps(MetropolisBlueprint baseline) {
+            // Shortening nonbearing suite walls can reveal old frontage rib stubs
+            // which the original full-height infill had already overwritten below.
+            // Remove only those obsolete single-level fragments, never real posts.
+            for(Placement wall:baseline.placements()) if(wall.id().contains("/suite-wall/")) {
+                Box b=wall.box();int gap=b.y1(),z=b.z0(),start=-1;
+                for(int x=b.x0();x<=b.x1();x++) {
+                    boolean carve=false;
+                    if(x<b.x1()) {
+                        Placement prior=winning(baseline,x,gap,z);
+                        if(prior!=null&&prior.material()!=Material.AIR) {
+                            boolean grounded=prior.material()==Material.FRAME;
+                            for(int y=-48;y<=gap&&grounded;y++) if(baseline.materialAt(x,y,z).orElse(null)!=Material.FRAME) grounded=false;
+                            if(!grounded) {
+                                if(prior.material()!=Material.FRAME||!prior.id().contains("/frontage/")||!prior.id().contains("/rib/")
+                                    ||baseline.placements().indexOf(prior)>=baseline.placements().indexOf(wall))
+                                    throw new IllegalStateException("Unexpected nonbearing partition service-gap obstruction: "+prior);
+                                carve=true;
+                            }
+                        }
+                    }
+                    if(carve&&start<0) start=x;
+                    if(!carve&&start>=0) {
+                        box(Phase.APERTURE,wall.id()+"/partition-service-gap/"+start,start,gap,z,x-start,1,1,Material.AIR);
+                        start=-1;
+                    }
+                }
+            }
+        }
+        private List<Placement> monitorStanchions(MetropolisBlueprint baseline) { return monitorBearings(baseline,false); }
+        private List<Placement> monitorBearings(MetropolisBlueprint baseline,boolean interior) {
+            List<Placement> posts=new ArrayList<>(),sources=new ArrayList<>();Map<String,List<Box>> panels=new HashMap<>();
+            for(Parcel parcel:layout.parcels()) {
+                Box c=parcel.bounds();List<Placement> shells=baseline.placements().stream().filter(p->p.id().startsWith(parcel.id()+"/roof/")&&p.id().endsWith("/monitor")&&p.material()==Material.FRAME&&p.box().y0()==c.y1()).toList();if(shells.isEmpty())continue;
+                List<Placement> owned=baseline.placements().stream().filter(p->p.material()==Material.AIR&&(p.id().startsWith(parcel.id()+"/stair-clearance/")||(interior&&p.id().startsWith(parcel.id()+"/roof/")&&p.id().contains("/monitor-void")))).toList();Set<Box> ownBoxes=new HashSet<>();owned.forEach(p->ownBoxes.add(p.box()));
+                Map<Long,List<Box>> masks=new HashMap<>();
+                for(Piece piece:pieces)for(Box air:piece.clearance())if(!piece.id().equals(parcel.id())||!ownBoxes.contains(air))indexMask(masks,air);
+                for(Placement p:baseline.placements()){if(p.material()==Material.AIR&&!p.id().startsWith(parcel.id()+"/interior/")&&!p.id().startsWith(parcel.id()+"/stair-clearance/")&&!(interior&&p.id().startsWith(parcel.id()+"/roof/")&&p.id().contains("/monitor-void")))indexMask(masks,p.box());if(accessFixture(p))reserveAccess(baseline,masks,p);}
+                for(Parcel p:layout.parcels()){Box b=p.bounds();int mid=(b.z0()+b.z1()-1)/2;indexMask(masks,new Box(b.x0(),b.y0()+1,mid-2,b.x1(),b.y1()-1,mid+3));}
+                for(PublicRoom room:rooms){Point s=room.standing();indexMask(masks,new Box(s.x(),s.y(),s.z(),s.x()+1,s.y()+2,s.z()+1));}
+                for(Placement p:baseline.placements())if(p.id().startsWith(parcel.id()+"/")&&((p.id().contains("/stair/")&&!p.id().endsWith("/stair-stringer"))||p.id().contains("/stair-landing/")||p.id().contains("/next-flight-approach/"))){Box b=p.box();indexMask(masks,new Box(b.x0(),b.y1(),b.z0(),b.x1(),b.y1()+2,b.z1()));}
+                List<Placement> local=new ArrayList<>();int mid=(c.z0()+c.z1()-1)/2;
+                for(Placement shell:shells) {
+                    List<Integer> axes=new ArrayList<>();if(interior){for(int x=shell.box().x0()+4;x<shell.box().x1()-1;x+=4)axes.add(x);}else{axes.add(shell.box().x0());axes.add(shell.box().x1()-1);}
+                    for(int x:axes)for(int z:new int[]{mid-3,mid+3}) {
+                        List<Placement> column;
+                        if(interior)column=axisVicinity(baseline,x,z);else column=baseline.chunk(Math.floorDiv(x,16),Math.floorDiv(z,16)).placements();
+                        List<Box> guards=masks.getOrDefault(key(Math.floorDiv(x,16),Math.floorDiv(z,16)),List.of());
+                        boolean allowed=interior?monitorColonnadeAxisClear(parcel,x,z,shell.box().y1(),column,pieces,guards):monitorAxisClear(parcel,x,z,shell.box().y1(),column,pieces,guards);
+                        if(allowed)local.add(new Placement(parcel.id()+(interior?"/monitor-colonnade/":"/monitor-stanchion/")+x+"/"+z,new Box(x,-48,z,x+1,shell.box().y1(),z+1),Material.FRAME));
+                    }
+                }
+                posts.addAll(local);
+                for(Placement original:owned){List<Box> remaining=new ArrayList<>(List.of(original.box()));for(Placement support:local){List<Box> next=new ArrayList<>();for(Box b:remaining)next.addAll(subtract(b,support.box()));remaining=next;}if(!remaining.equals(List.of(original.box()))){sources.add(original);panels.put(original.id(),List.copyOf(remaining));}}
+            }
+            List<Staged> rewritten=new ArrayList<>();for(Staged s:staged){var replacement=panels.get(s.placement().id());if(replacement==null)rewritten.add(s);else for(int i=0;i<replacement.size();i++)rewritten.add(new Staged(s.phase(),new Placement(s.placement().id()+(interior?"/colonnade-panel/":"/stanchion-panel/")+i,replacement.get(i),Material.AIR)));}
+            for(int i=0;i<pieces.size();i++){Piece p=pieces.get(i);List<Box> clear=new ArrayList<>();for(Box b:p.clearance()){Placement source=sources.stream().filter(s->s.id().startsWith(p.id()+"/")&&s.box().equals(b)).findFirst().orElse(null);if(source==null)clear.add(b);else clear.addAll(panels.get(source.id()));}pieces.set(i,new Piece(p.id(),p.purpose(),p.bounds(),p.ports(),p.supports(),clear));}
+            staged.clear();staged.addAll(rewritten);for(Placement p:posts)staged.add(new Staged(Phase.DETAIL,p));return List.copyOf(sources);
+        }
+        private List<Placement> shedBearings(MetropolisBlueprint baseline) {
+            List<Placement> posts=new ArrayList<>(),sources=new ArrayList<>();Map<String,List<Box>> panels=new HashMap<>();
+            List<Placement> allRidges=loadingShedRidges(baseline.placements());
+            for(Parcel parcel:layout.parcels()) {
+                Box c=parcel.bounds();List<Placement> ridges=allRidges.stream().filter(p->p.id().startsWith(parcel.id()+"/roof/loading_shed/ridge/")&&p.material()==Material.FRAME&&p.box().y0()==c.y1()+1).toList();if(ridges.isEmpty())continue;
+                List<Placement> owned=baseline.placements().stream().filter(p->(p.material()==Material.AIR&&p.id().startsWith(parcel.id()+"/stair-clearance/"))||(p.material()==Material.INDUSTRIAL_CLADDING&&p.id().equals(parcel.id()+"/roof/loading_shed/shed"))).toList();Set<Box> ownAir=new HashSet<>();for(Placement p:owned)if(p.material()==Material.AIR)ownAir.add(p.box());
+                Map<Long,List<Box>> masks=new HashMap<>();for(Piece piece:pieces)for(Box air:piece.clearance())if(!piece.id().equals(parcel.id())||!ownAir.contains(air))indexMask(masks,air);
+                for(Placement p:baseline.placements()){if(p.material()==Material.AIR&&!p.id().startsWith(parcel.id()+"/interior/")&&!p.id().startsWith(parcel.id()+"/stair-clearance/"))indexMask(masks,p.box());if(accessFixture(p))reserveAccess(baseline,masks,p);}
+                for(Parcel p:layout.parcels()){Box b=p.bounds();int mid=(b.z0()+b.z1()-1)/2;indexMask(masks,new Box(b.x0(),b.y0()+1,mid-2,b.x1(),b.y1()-1,mid+3));}
+                for(PublicRoom room:rooms){Point s=room.standing();indexMask(masks,new Box(s.x(),s.y(),s.z(),s.x()+1,s.y()+2,s.z()+1));}
+                for(Placement p:baseline.placements())if(p.id().startsWith(parcel.id()+"/")&&((p.id().contains("/stair/")&&!p.id().endsWith("/stair-stringer"))||p.id().contains("/stair-landing/")||p.id().contains("/next-flight-approach/"))){Box b=p.box();indexMask(masks,new Box(b.x0(),b.y1(),b.z0(),b.x1(),b.y1()+2,b.z1()));}
+                List<Placement> local=new ArrayList<>();int mid=(c.z0()+c.z1()-1)/2;
+                for(Placement ridge:ridges)for(int x:new int[]{ridge.box().x0(),ridge.box().x1()-1})for(int z:new int[]{mid-3,mid+3}) {
+                    List<Placement> vicinity=axisVicinity(baseline,x,z);
+                    if(shedAxisClear(parcel,x,z,ridge.box().y1(),vicinity,pieces,masks.getOrDefault(key(Math.floorDiv(x,16),Math.floorDiv(z,16)),List.of())))local.add(new Placement(parcel.id()+"/shed-bearing/"+x+"/"+z,new Box(x,-48,z,x+1,ridge.box().y1(),z+1),Material.FRAME));
+                }
+                posts.addAll(local);for(Placement original:owned){List<Box> remaining=new ArrayList<>(List.of(original.box()));for(Placement support:local){List<Box> next=new ArrayList<>();for(Box b:remaining)next.addAll(subtract(b,support.box()));remaining=next;}if(!remaining.equals(List.of(original.box()))){sources.add(original);panels.put(original.id(),List.copyOf(remaining));}}
+            }
+            List<Staged> rewritten=new ArrayList<>();for(Staged s:staged){var replacement=panels.get(s.placement().id());if(replacement==null)rewritten.add(s);else for(int i=0;i<replacement.size();i++)rewritten.add(new Staged(s.phase(),new Placement(s.placement().id()+"/shed-panel/"+i,replacement.get(i),s.placement().material())));}
+            for(int i=0;i<pieces.size();i++){Piece p=pieces.get(i);List<Box> clear=new ArrayList<>();for(Box b:p.clearance()){Placement source=sources.stream().filter(s->s.material()==Material.AIR&&s.id().startsWith(p.id()+"/stair-clearance/")&&s.box().equals(b)).findFirst().orElse(null);if(source==null)clear.add(b);else clear.addAll(panels.get(source.id()));}pieces.set(i,new Piece(p.id(),p.purpose(),p.bounds(),p.ports(),p.supports(),clear));}
+            staged.clear();staged.addAll(rewritten);for(Placement p:posts)staged.add(new Staged(Phase.DETAIL,p));return List.copyOf(sources);
+        }
+        private void atriumUnderpin(MetropolisBlueprint baseline) {
+            Map<Long,List<Box>> masks=pierMasks(baseline);
+            for(Placement p:baseline.placements()) {
+                if(p.material()==Material.AIR||accessFixture(p))indexMask(masks,p.box());
+                if((p.id().contains("/stair/")&&!p.id().endsWith("/stair-stringer"))||p.id().contains("/stair-landing/")||p.id().contains("/next-flight-approach/")) {
+                    Box c=p.box();indexMask(masks,new Box(c.x0(),c.y1(),c.z0(),c.x1(),c.y1()+2,c.z1()));
+                }
+            }
+            for(Piece piece:pieces)for(Port port:piece.ports()) {
+                Point p=port.floor();int r=port.width()/2;
+                Box body=(port.facing()==Facing.EAST||port.facing()==Facing.WEST)?new Box(p.x(),p.y()+1,p.z()-r,p.x()+1,p.y()+1+port.headroom(),p.z()+r+1):new Box(p.x()-r,p.y()+1,p.z(),p.x()+r+1,p.y()+1+port.headroom(),p.z()+1);
+                indexMask(masks,body);
+            }
+            java.util.function.BiFunction<Integer,Integer,List<Placement>> chunk=(x,z)->baseline.chunk(x,z).placements();
+            for(Piece hall:pieces)if(hall.purpose().equals("district-atrium")) {
+                List<Placement> shells=baseline.placements().stream().filter(p->p.id().equals(hall.id()+"/shell")&&p.material()==Material.WALL).toList();
+                if(shells.size()!=1)throw new IllegalStateException("Ambiguous atrium floor "+hall.id());
+                Box c=shells.get(0).box();List<Integer> xs=new ArrayList<>(),zs=new ArrayList<>();
+                for(int x=c.x0();x<c.x1();x+=4)xs.add(x);if(xs.get(xs.size()-1)!=c.x1()-1)xs.add(c.x1()-1);
+                for(int z=c.z0();z<c.z1();z+=4)zs.add(z);if(zs.get(zs.size()-1)!=c.z1()-1)zs.add(c.z1()-1);
+                List<Placement> additions=new ArrayList<>();Set<Long> grounded=new HashSet<>();List<Box> beams=new ArrayList<>();
+                for(int z:zs)for(int x:xs) {
+                    Box axis=new Box(x,-48,z,x+1,c.y0(),z+1);
+                    if(atriumUnderpinClear(hall.id(),axis,pieces,masks,chunk)) {
+                        grounded.add(key(x,z));boolean identical=true;
+                        for(int y=-48;y<c.y0();y++){Placement p=winning(baseline,x,y,z);if(p==null||p.material()!=Material.FRAME){identical=false;break;}}
+                        if(!identical)additions.add(new Placement(hall.id()+"/atrium-underpin/pile/"+x+"/"+z,axis,Material.FRAME));
+                    }
+                }
+                for(int x:xs){Box line=new Box(x,c.y0()-1,c.z0(),x+1,c.y0(),c.z1());if(atriumUnderpinClear(hall.id(),line,pieces,masks,chunk)){beams.add(line);additions.add(new Placement(hall.id()+"/atrium-underpin/girder-x/"+x,line,Material.FRAME));}}
+                for(int z:zs){Box line=new Box(c.x0(),c.y0()-1,z,c.x1(),c.y0(),z+1);if(atriumUnderpinClear(hall.id(),line,pieces,masks,chunk)){beams.add(line);additions.add(new Placement(hall.id()+"/atrium-underpin/girder-z/"+z,line,Material.FRAME));}}
+                // Connection is an architectural invariant, NOT a claim of native carrying capacity.
+                int w=c.x1()-c.x0(),d=c.z1()-c.z0();boolean[][] plane=new boolean[d][w],seen=new boolean[d][w];ArrayDeque<Point> queue=new ArrayDeque<>();
+                for(int z=c.z0();z<c.z1();z++)for(int x=c.x0();x<c.x1();x++) {
+                    Placement p=winning(baseline,x,c.y0()-1,z);boolean frame=p!=null&&p.material()==Material.FRAME;
+                    for(Box line:beams)if(line.contains(x,c.y0()-1,z)){frame=true;break;}
+                    if(grounded.contains(key(x,z)))frame=true;plane[z-c.z0()][x-c.x0()]=frame;
+                    if(!frame)continue;boolean full=grounded.contains(key(x,z));
+                    if(!full){full=true;for(int y=-48;y<c.y0();y++){p=winning(baseline,x,y,z);if(p==null||p.material()!=Material.FRAME){full=false;break;}}}
+                    if(full){seen[z-c.z0()][x-c.x0()]=true;queue.add(new Point(x,0,z));}
+                }
+                while(!queue.isEmpty()){Point p=queue.remove();for(int[] v:new int[][]{{1,0},{-1,0},{0,1},{0,-1}}){int x=p.x()+v[0]-c.x0(),z=p.z()+v[1]-c.z0();if(x>=0&&x<w&&z>=0&&z<d&&plane[z][x]&&!seen[z][x]){seen[z][x]=true;queue.add(new Point(x+c.x0(),0,z+c.z0()));}}}
+                for(Box line:beams)for(int z=line.z0();z<line.z1();z++)for(int x=line.x0();x<line.x1();x++)if(!seen[z-c.z0()][x-c.x0()])throw new IllegalStateException("Ungrounded whole atrium girder "+hall.id()+" "+line);
+                for(Placement p:additions)staged.add(new Staged(Phase.DETAIL,p));
+            }
+        }
+        private Map<Long,List<Box>> galleryMasks(MetropolisBlueprint baseline,String owner) {
+            Map<Long,List<Box>> masks=new HashMap<>();
+            for(Piece piece:pieces){for(Box c:piece.clearance())indexMask(masks,c);for(Port port:piece.ports()){Point p=port.floor();int r=port.width()/2;indexMask(masks,(port.facing()==Facing.EAST||port.facing()==Facing.WEST)?new Box(p.x(),p.y()+1,p.z()-r,p.x()+1,p.y()+1+port.headroom(),p.z()+r+1):new Box(p.x()-r,p.y()+1,p.z(),p.x()+r+1,p.y()+1+port.headroom(),p.z()+1));}}
+            for(Parcel p:layout.parcels()){Box c=p.bounds();int z=(c.z0()+c.z1()-1)/2;indexMask(masks,new Box(c.x0(),c.y0()+1,z-2,c.x1(),c.y1()-1,z+3));}
+            for(PublicRoom room:rooms){Point p=room.standing();indexMask(masks,new Box(p.x(),p.y(),p.z(),p.x()+1,p.y()+2,p.z()+1));}
+            for(Placement p:baseline.placements()) {
+                Box c=p.box();if(p.material()==Material.AIR&&!p.id().equals(owner+"/air"))indexMask(masks,c);
+                if(accessFixture(p)){indexMask(masks,c);reserveAccess(baseline,masks,p);}
+                if(p.material()==Material.LIGHT||p.material().name().startsWith("SIGN_"))indexMask(masks,c);
+                if((p.id().contains("/stair/")&&!p.id().endsWith("/stair-stringer"))||p.id().contains("/stair-landing/")||p.id().contains("/next-flight-approach/"))indexMask(masks,new Box(c.x0(),c.y1(),c.z0(),c.x1(),c.y1()+2,c.z1()));
+                if(p.id().contains("/gallery-step/")||p.id().endsWith("/gallery-landing"))indexMask(masks,new Box(c.x0(),c.y0(),c.z0(),c.x1(),c.y1()+2,c.z1()));
+                if(p.id().endsWith("/gallery-landing")){int mid=(c.z0()+c.z1()-1)/2;indexMask(masks,new Box(c.x0()-2,c.y1(),Math.min(c.z0(),mid-2),c.x0(),c.y1()+2,Math.max(c.z1(),mid+3)));}
+                if(p.id().endsWith("/gallery-step/0"))indexMask(masks,new Box(c.x0()-2,c.y0(),c.z0()-1,c.x0(),c.y0()+2,c.z1()+1));
+            }
+            return masks;
+        }
+        private List<Placement> galleryColonnade(MetropolisBlueprint baseline) {
+            List<Placement> sources=new ArrayList<>(),posts=new ArrayList<>(),hangers=new ArrayList<>();Map<String,List<Box>> replacements=new HashMap<>();
+            java.util.function.BiFunction<Integer,Integer,List<Placement>> chunk=(x,z)->baseline.chunk(x,z).placements();
+            for(Piece hall:pieces)if(hall.purpose().equals("district-atrium")) {
+                List<Placement> shells=baseline.placements().stream().filter(p->p.id().equals(hall.id()+"/shell")&&p.material()==Material.WALL).toList();
+                List<Placement> airs=baseline.placements().stream().filter(p->p.id().equals(hall.id()+"/air")&&p.material()==Material.AIR).toList();
+                if(shells.size()!=1||airs.size()!=1)throw new IllegalStateException("Ambiguous original gallery shell/AIR "+hall.id());
+                Box c=shells.get(0).box();Placement air=airs.get(0);List<Placement> local=new ArrayList<>();Map<Long,List<Box>> masks=galleryMasks(baseline,hall.id());
+                List<Integer> xs=new ArrayList<>(),zs=new ArrayList<>();for(int x=c.x0();x<c.x1();x+=4)xs.add(x);if(xs.get(xs.size()-1)!=c.x1()-1)xs.add(c.x1()-1);for(int z=c.z0();z<c.z1();z+=4)zs.add(z);if(zs.get(zs.size()-1)!=c.z1()-1)zs.add(c.z1()-1);
+                for(int z:zs)for(int x:xs)if(galleryFloor(winning(baseline,x,c.y0()+8,z),hall.id())){Box column=new Box(x,c.y0()+1,z,x+1,c.y0()+8,z+1);if(galleryColumnClear(hall.id(),c,column,pieces,masks,chunk))local.add(new Placement(hall.id()+"/gallery-colonnade/column/"+x+"/"+z,column,Material.FRAME));}
+                Set<Long> plane=new HashSet<>(),seen=new HashSet<>();ArrayDeque<Point> queue=new ArrayDeque<>();for(int z=c.z0();z<c.z1();z++)for(int x=c.x0();x<c.x1();x++)if(galleryFloor(winning(baseline,x,c.y0()+8,z),hall.id()))plane.add(key(x,z));
+                for(Placement p:local){Point n=new Point(p.box().x0(),0,p.box().z0());if(seen.add(key(n.x(),n.z())))queue.add(n);}
+                while(!queue.isEmpty()){Point p=queue.remove();for(int[] v:new int[][]{{1,0},{-1,0},{0,1},{0,-1}}){int x=p.x()+v[0],z=p.z()+v[1];if(plane.contains(key(x,z))&&seen.add(key(x,z)))queue.add(new Point(x,0,z));}}
+                if(!seen.containsAll(plane))throw new IllegalStateException("Unanchored original gallery "+hall.id()); // Connectivity, never native carrying capacity.
+                // Hangers are deliberately NOT grounded gallery posts or graph anchors.
+                List<Placement> lampHangers=new ArrayList<>();
+                for(Placement light:baseline.placements())if(light.material()==Material.LIGHT&&light.id().startsWith(hall.id()+"/lamp/")) {
+                    Box b=light.box(),gap=new Box(b.x0(),c.y0()+15,b.z0(),b.x0()+1,c.y0()+16,b.z0()+1);
+                    if(upperLampHangerClear(hall.id(),c,light,gap,pieces,masks,chunk))lampHangers.add(new Placement(light.id()+"/steel-hanger",gap,Material.FRAME));
+                }
+                List<Box> panels=new ArrayList<>(List.of(air.box()));for(Placement p:local){List<Box> next=new ArrayList<>();for(Box panel:panels)next.addAll(subtract(panel,p.box()));panels=next;}
+                for(Placement p:lampHangers){List<Box> next=new ArrayList<>();for(Box panel:panels)next.addAll(subtract(panel,p.box()));panels=next;}
+                sources.add(air);replacements.put(air.id(),List.copyOf(panels));posts.addAll(local);hangers.addAll(lampHangers);
+            }
+            List<Staged> rewritten=new ArrayList<>();for(Staged s:staged){List<Box> panels=replacements.get(s.placement().id());if(panels==null)rewritten.add(s);else for(int i=0;i<panels.size();i++)rewritten.add(new Staged(s.phase(),new Placement(s.placement().id()+"/gallery-air-panel/"+i,panels.get(i),s.placement().material())));}
+            staged.clear();staged.addAll(rewritten);for(Placement p:posts)staged.add(new Staged(Phase.DETAIL,p));for(Placement p:hangers)staged.add(new Staged(Phase.DETAIL,p));return List.copyOf(sources);
+        }
+        private void foundationPiles(MetropolisBlueprint baseline) {
+            Map<Long,List<Box>> guards=pierMasks(baseline);
+            // No interior exception: a lower occupied band must never become a
+            // foundation merely because this parcel starts above it.
+            for(Placement p:baseline.placements())if(p.material()==Material.AIR)indexMask(guards,p.box());
+            for(Parcel parcel:layout.parcels()) {
+                Box c=parcel.bounds();
+                for(int z=c.z0();z<c.z1();z+=4)for(int x=c.x0();x<c.x1();x+=4) {
+                    List<Placement> column=new ArrayList<>();
+                    for(Placement p:baseline.chunk(Math.floorDiv(x,16),Math.floorDiv(z,16)).placements())if(p.box().x0()<=x&&p.box().x1()>x&&p.box().z0()<=z&&p.box().z1()>z&&p.box().y0()<c.y0()&&p.box().y1()>-48)column.add(p);
+                    if(!foundationAxisClear(parcel,x,z,column,pieces,guards.getOrDefault(key(Math.floorDiv(x,16),Math.floorDiv(z,16)),List.of())))continue;
+                    boolean identical=true;
+                    for(int y=-48;y<c.y0();y++){Placement p=foundationWinner(column,x,y,z);if(p==null||p.material()!=Material.FRAME){identical=false;break;}}
+                    if(!identical)staged.add(new Staged(Phase.DETAIL,new Placement(parcel.id()+"/foundation-pile/"+x+"/"+z,new Box(x,-48,z,x+1,c.y0(),z+1),Material.FRAME)));
+                }
+            }
+        }
+        private static List<Box> subtract(Box b,Box cut) {
+            int x0=Math.max(b.x0(),cut.x0()),x1=Math.min(b.x1(),cut.x1()),y0=Math.max(b.y0(),cut.y0()),y1=Math.min(b.y1(),cut.y1()),z0=Math.max(b.z0(),cut.z0()),z1=Math.min(b.z1(),cut.z1());
+            if(x0>=x1||y0>=y1||z0>=z1)return List.of(b);
+            List<Box> out=new ArrayList<>();
+            if(b.x0()<x0)out.add(new Box(b.x0(),b.y0(),b.z0(),x0,b.y1(),b.z1()));
+            if(x1<b.x1())out.add(new Box(x1,b.y0(),b.z0(),b.x1(),b.y1(),b.z1()));
+            if(b.y0()<y0)out.add(new Box(x0,b.y0(),b.z0(),x1,y0,b.z1()));
+            if(y1<b.y1())out.add(new Box(x0,y1,b.z0(),x1,b.y1(),b.z1()));
+            if(b.z0()<z0)out.add(new Box(x0,y0,b.z0(),x1,y1,z0));
+            if(z1<b.z1())out.add(new Box(x0,y0,z1,x1,y1,b.z1()));
+            return out;
+        }
+        private List<Placement> stairSupports(MetropolisBlueprint baseline) {
+            List<Placement> sources=new ArrayList<>(),supports=new ArrayList<>();Map<String,List<Box>> panels=new HashMap<>();
+            for(Parcel parcel:layout.parcels()) {
+                Box b=parcel.bounds();if(parcel.floors()<2)continue;
+                List<Placement> air=baseline.placements().stream().filter(p->p.id().startsWith(parcel.id()+"/stair-clearance/")).toList();
+                Set<Box> owned=new HashSet<>();air.forEach(p->owned.add(p.box()));
+                Map<Long,List<Box>> masks=new HashMap<>();
+                for(Piece piece:pieces)for(Box c:piece.clearance())if(!piece.id().equals(parcel.id())||!owned.contains(c))indexMask(masks,c);
+                for(Placement p:baseline.placements()) {
+                    if(p.material()==Material.AIR&&!p.id().contains("/interior/")&&!p.id().startsWith(parcel.id()+"/stair-clearance/"))indexMask(masks,p.box());
+                    if(accessFixture(p))reserveAccess(baseline,masks,p);
+                }
+                for(Parcel p:layout.parcels()){Box c=p.bounds();int mid=(c.z0()+c.z1()-1)/2;indexMask(masks,new Box(c.x0(),c.y0()+1,mid-2,c.x1(),c.y1()-1,mid+3));}
+                for(PublicRoom room:rooms){Point s=room.standing();indexMask(masks,new Box(s.x(),s.y(),s.z(),s.x()+1,s.y()+2,s.z()+1));}
+                // Conservative body/headroom union includes every full three-wide
+                // flight, five-wide landing and next-flight approach on ALL floors.
+                for(Placement p:baseline.placements())if(p.id().startsWith(parcel.id()+"/")&&(p.id().contains("/stair/")||p.id().contains("/stair-landing/")||p.id().contains("/next-flight-approach/"))) {
+                    Box c=p.box();indexMask(masks,new Box(c.x0(),c.y1(),c.z0(),c.x1(),c.y1()+2,c.z1()));
+                }
+                int mid=(b.z0()+b.z1()-1)/2,z=mid+7,first=b.x0()+3,last=b.x0()+parcel.floorHeight()+2;
+                List<Integer> xs=new ArrayList<>();List<Placement> local=new ArrayList<>();
+                for(int x=first;x<=last;x++)if(x==first||x==last||Math.floorMod(x-b.x0(),4)==0) {
+                    boolean clear=true;
+                    for(int y=-48;y<b.y1();y++) {
+                        Placement p=winning(baseline,x,y,z);
+                        if(protectedAt(masks,x,y,z)||(p==null&&y>=b.y0())){clear=false;break;}
+                        if(p!=null&&(furnishing(p)||(!solidFloor(p.material())&&!(p.material()==Material.AIR&&(p.id().contains("/interior/")||p.id().startsWith(parcel.id()+"/stair-clearance/")))))){clear=false;break;}
+                    }
+                    if(clear){xs.add(x);local.add(new Placement(parcel.id()+"/stair-load-post/"+x+"/"+z,new Box(x,-48,z,x+1,b.y1(),z+1),Material.FRAME));}
+                }
+                if(xs.isEmpty())throw new IllegalStateException("Unserved stair core "+parcel.id());
+                for(int i=1;i<xs.size();i++)if(xs.get(i)-xs.get(i-1)>4)throw new IllegalStateException("Stair post gap exceeds four "+parcel.id());
+                for(Placement step:baseline.placements())if(step.id().startsWith(parcel.id()+"/stair/")&&step.material()==Material.STEP_EAST) {
+                    int x=step.box().x0(),y=step.box().y0();
+                    if(xs.stream().mapToInt(px->Math.abs(px-x)).min().orElseThrow()>4||protectedAt(masks,x,y,z))throw new IllegalStateException("Unserved/protected stair stringer "+step.id());
+                    Placement p=winning(baseline,x,y,z);
+                    if(p==null||furnishing(p)||(!solidFloor(p.material())&&!(p.material()==Material.AIR&&p.id().startsWith(parcel.id()+"/stair-clearance/"))))throw new IllegalStateException("Unexpected stair stringer material "+p);
+                    local.add(new Placement(step.id()+"/stair-stringer",new Box(x,y,z,x+1,y+1,z+1),Material.FRAME));
+                }
+                supports.addAll(local);
+                for(Placement original:air) {
+                    List<Box> remaining=new ArrayList<>(List.of(original.box()));
+                    for(Placement support:local){List<Box> next=new ArrayList<>();for(Box c:remaining)next.addAll(subtract(c,support.box()));remaining=next;}
+                    sources.add(original);panels.put(original.id(),List.copyOf(remaining));
+                }
+            }
+            List<Staged> rewritten=new ArrayList<>();
+            for(Staged s:staged) {
+                var replacement=panels.get(s.placement().id());
+                if(replacement==null)rewritten.add(s);
+                else for(int i=0;i<replacement.size();i++)rewritten.add(new Staged(s.phase(),new Placement(s.placement().id()+"/panel/"+i,replacement.get(i),Material.AIR)));
+            }
+            for(int i=0;i<pieces.size();i++) {
+                Piece piece=pieces.get(i);List<Box> clear=new ArrayList<>();
+                for(Box c:piece.clearance()) {
+                    Placement source=sources.stream().filter(p->p.id().startsWith(piece.id()+"/stair-clearance/")&&p.box().equals(c)).findFirst().orElse(null);
+                    if(source==null)clear.add(c);else clear.addAll(panels.get(source.id()));
+                }
+                pieces.set(i,new Piece(piece.id(),piece.purpose(),piece.bounds(),piece.ports(),piece.supports(),clear));
+            }
+            staged.clear();staged.addAll(rewritten);for(Placement p:supports)staged.add(new Staged(Phase.DETAIL,p));
+            return List.copyOf(sources);
         }
         private static boolean bearingCell(MetropolisBlueprint baseline,Map<Long,List<Box>> masks,int x,int y,int z) {
             if(protectedAt(masks,x,y,z)) return false;
@@ -382,9 +939,14 @@ public final class MetropolisBlueprint {
         void roomGrammar(Parcel p,int f,int y,int midZ) {
             Box b=p.bounds();String id=p.id()+"/program/"+f;int h=p.floorHeight()-1;
             if(p.purpose()==Purpose.HOUSING) {
+                if(p.floorHeight()<7) throw new IllegalStateException("Housing needs a three-high door, lintel and service gap: "+p.id());
+                // Nonbearing suite partitions stop below the structural coffer:
+                // retain the three-high doorway and lintel, with an AIR transom
+                // separating weak infill from the floor's finite steel framing.
+                int partitionHeight=p.floorHeight()-3;
                 for(int side:new int[]{-1,1}) {
                     int z=midZ+side*3;
-                    box(Phase.INTERIOR,id+"/suite-wall/"+side,b.x0()+1,y+1,z,b.x1()-b.x0()-2,h,1,Material.PALE_INFILL);
+                    box(Phase.INTERIOR,id+"/suite-wall/"+side,b.x0()+1,y+1,z,b.x1()-b.x0()-2,partitionHeight,1,Material.PALE_INFILL);
                     for(int x:new int[]{b.x0()+4,b.x1()-7}) box(Phase.APERTURE,id+"/suite-door/"+side+"/"+x,x,y+1,z,3,3,1,Material.AIR);
                 }
                 box(Phase.DETAIL,id+"/reading-shelf",b.x1()-5,y+1,b.z1()-5,2,2,1,Material.BOOKSHELF);

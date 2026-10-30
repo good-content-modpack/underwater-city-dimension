@@ -64,7 +64,10 @@ def validate_native_witness(text, scenario, seed, palette='vanilla_core'):
         elif scenario == 'structure':
             counts = {}
             for key in ('authored_cells', 'native_checks', 'settled_ticks', 'settling_checks',
-                        'generated_source_interfaces', 'requested_chunks', 'loaded_chunks_final', 'owned_tickets'):
+                        'generated_source_interfaces', 'requested_chunks', 'loaded_chunks_final', 'owned_tickets',
+                        'sign_orientations', 'sign_mounted', 'sign_detached', 'sign_unsupported',
+                        'sign_scope_negatives', 'sign_crush', 'sign_fixture_cells',
+                        'sign_fixture_restored_cells', 'sign_owned_tickets'):
                 value = result.get(key, '')
                 if re.fullmatch(r'0|[1-9][0-9]*', value) is None:
                     raise ValueError('Missing/noncanonical full-city native count: ' + key)
@@ -75,6 +78,14 @@ def validate_native_witness(text, scenario, seed, palette='vanilla_core'):
                     or result.get('fluid_control') != 'true' or counts['generated_source_interfaces'] <= 0
                     or counts['requested_chunks'] <= 0 or counts['loaded_chunks_final'] < counts['requested_chunks']):
                 raise ValueError('Incomplete full-city v12 structural/settling/fluid/ticket witness')
+            if (result.get('sign_shape_control') != 'true' or result.get('sign_fixture_restored') != 'true'
+                    or any(counts[key] != expected for key, expected in (
+                        ('sign_orientations', 4), ('sign_mounted', 4), ('sign_detached', 4),
+                        ('sign_unsupported', 4), ('sign_scope_negatives', 5),
+                        ('sign_crush', 0), ('sign_owned_tickets', 0)))
+                    or counts['sign_fixture_cells'] <= 0
+                    or counts['sign_fixture_restored_cells'] != counts['sign_fixture_cells']):
+                raise ValueError('Incomplete v12 sign shape/support/negative/scope/restoration witness')
         elif result.get('persisted_edits') != '2' or result.get('control_intact') != 'true' or 'edited' not in result or 'built' not in result:
             raise ValueError('Incomplete v12 persisted construction/destruction witness')
     # Native records may not supply their own wrapper authority/source identity.

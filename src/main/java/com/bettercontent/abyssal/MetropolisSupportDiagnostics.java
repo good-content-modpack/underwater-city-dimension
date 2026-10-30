@@ -6,6 +6,7 @@ import net.minecraft.server.level.ServerLevel;
 import xbigellx.rbp.internal.level.RBPLevel;
 import xbigellx.rbp.internal.physics.ProcessedBlockOperation;
 import xbigellx.realisticphysics.internal.util.ExtendedDirection;
+import xbigellx.realisticphysics.internal.level.block.RPBlockContext;
 
 /** Bounded, failed-run observations only. Never scans, requests chunks or changes acceptance. */
 public final class MetropolisSupportDiagnostics {
@@ -19,6 +20,26 @@ public final class MetropolisSupportDiagnostics {
     }
     private static boolean loaded(ServerLevel world,BlockPos pos) {
         return world.getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4)!=null;
+    }
+    public static void emitCallback(ServerLevel world,RBPLevel level,BlockPos caller,RPBlockContext crushed,int phase) {
+        try {
+            BlockPos actual=crushed.pos();
+            log("operation=CRUSH phase="+phase+" caller="+caller.toShortString()
+                +" actual_crushed="+actual.toShortString()+" callback_state="+field(crushed::blockState)
+                +" observation=during_original_processBlock_callback second_scan=false chunk_requests=false"
+                +" neighborhood_center=actual_crushed");
+            // The callback context belongs to a traversed node, not necessarily
+            // the caller. Observe exactly that node and its 26 neighbors, using
+            // the existing non-requesting FULL guard for every native read.
+            observe(world,level,actual,actual,null);
+            for(ExtendedDirection direction:ExtendedDirection.values())
+                observe(world,level,actual,actual.offset(direction.getNormal()),direction);
+        } catch(RuntimeException|LinkageError unavailable) {
+            // Even logging failure must not replace the caller's original CRUSH throw.
+            try {log("caller="+caller.toShortString()+" observation=during_original_processBlock_callback"
+                +" diagnostic=UNAVAILABLE("+unavailable.getClass().getSimpleName()+")");}
+            catch(RuntimeException|LinkageError ignored) { /* Preserve the original acceptance failure. */ }
+        }
     }
     public static void emit(ServerLevel world,RBPLevel level,BlockPos root,ProcessedBlockOperation operation,int phase) {
         try {

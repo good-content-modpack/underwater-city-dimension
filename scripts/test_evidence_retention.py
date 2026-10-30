@@ -26,6 +26,15 @@ def snapshot(root):
 
 
 class EvidenceRetentionContracts(unittest.TestCase):
+    def setUp(self):
+        # These synthetic cases choose their own fresh/legacy scenarios below.
+        # A real v12 reader's inherited selector must not admit their mock BASE
+        # as a copied world. Restore the caller's environment after every case.
+        selector = patch.dict(os.environ)
+        selector.start()
+        self.addCleanup(selector.stop)
+        os.environ.pop('ABYSSAL_METROPOLIS_COPY', None)
+
     def test_shared_cache_bad_opt_in_refused_before_gradle(self):
         out = fixture()
         env = dict(os.environ, ABYSSAL_WORK_ROOT=str(out / 'runtime'),
