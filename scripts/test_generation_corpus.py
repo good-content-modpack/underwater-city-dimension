@@ -1,9 +1,28 @@
 #!/usr/bin/env python3
+import json
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 from verify_generation_corpus import validate
-from scenario_contract import scenario
+from scenario_contract import scenario as active_scenario
+
+# Historical parser regressions only: the real scenario resolver rejects this
+# retired corpus. Never use this synthetic bypass in execution/acceptance tooling.
+def scenario(identifier):
+    rows=json.loads((Path(__file__).resolve().parents[1]/'harness/scenarios.json').read_text())['scenarios']
+    return next(row for row in rows if row['id']==identifier)
+
+class RetiredCorpusContracts(unittest.TestCase):
+    def test_legacy_corpus_cannot_be_admitted(self):
+        with self.assertRaises(ValueError): active_scenario('generation.native')
+        with self.assertRaises(ValueError): active_scenario('generation.corpus')
 
 class CorpusContracts(unittest.TestCase):
+    def setUp(self):
+        mocked=patch('verify_generation_corpus.scenario', side_effect=scenario)
+        mocked.start()
+        self.addCleanup(mocked.stop)
+
     def fixture(self):
         count=scenario('generation.native')['expected_tests']
         return ('Prototype source input SHA-256: '+'a'*64+'\n'

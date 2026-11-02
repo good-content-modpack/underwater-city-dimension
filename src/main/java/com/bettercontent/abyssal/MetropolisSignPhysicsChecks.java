@@ -48,10 +48,13 @@ public final class MetropolisSignPhysicsChecks implements AutoCloseable {
     /** Same strict controls for a nonshipping production-loader probe using actual worlds. */
     public MetropolisSignPhysicsChecks(ServerLevel actualOther,ServerLevel world,RBPLevel level,int cx,int cz) {
         this.world=world;this.level=level;previewChunk=new ChunkPos(cx,cz);
-        legacy=Objects.requireNonNull(world.getServer().getLevel(HarnessCommands.DIMENSION),"Actual v11 world missing");
+        legacy=Objects.requireNonNull(world.getServer().getLevel(net.minecraft.resources.ResourceKey.create(
+            net.minecraft.core.registries.Registries.DIMENSION,
+            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("abyssal_harness","control"))),"Harness-only vanilla control dimension missing");
         other=Objects.requireNonNull(actualOther,"Actual unrelated world missing");
         require(world.getChunkSource().getGenerator() instanceof MetropolisChunkGenerator,"Sign controls require actual v12 world");
-        require(legacy.getChunkSource().getGenerator() instanceof AbyssalChunkGenerator,"Sign scope requires actual v11 generator");
+        require(!(legacy.getChunkSource().getGenerator() instanceof AbyssalChunkGenerator),"Sign scope requires vanilla control generator");
+        require(legacy!=world,"Sign control must be distinct from canonical Metropolis");
         require(other!=world&&other!=legacy&&!(other.getChunkSource().getGenerator() instanceof MetropolisChunkGenerator),"Sign scope requires actual unrelated helper world");
         for(ServerLevel target:List.of(legacy,other)) pending.put(target,target.getChunkSource().getChunkFuture(0,0,ChunkStatus.FULL,true));
     }

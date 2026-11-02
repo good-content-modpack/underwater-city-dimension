@@ -64,7 +64,7 @@ public final class MetropolisJourneyHarness {
     private static JsonObject envelope() {
         var row=object();row.addProperty("schema",1);row.addProperty("mode",mode);row.addProperty("seed",seed);
         row.addProperty("generator_version",12);row.addProperty("palette_profile",palette);row.addProperty("source_sha256",source);
-        row.addProperty("dimension","better_abyssal_city:metropolis_preview");return row;
+        row.addProperty("dimension","better_abyssal_city:abyssal");return row;
     }
     private static synchronized void fail(String message) {
         if(finished)return;finished=true;

@@ -25,6 +25,9 @@ require(!emptyFixture||restartPhase=="none") { "Empty traversal fixture cannot c
 val clientReview=providers.gradleProperty("clientReview").getOrElse("false").toBooleanStrict()
 val clientTraversal=providers.gradleProperty("clientTraversal").getOrElse("false").toBooleanStrict()
 require(!(clientTraversal&&clientReview)) { "Normal movement cannot share spectator camera fixtures" }
+require(!clientReview && !clientTraversal && !emptyFixture && restartPhase=="none") {
+    "Legacy v11 world scenarios are retired. Use metropolisReview, metropolisJourney, and metropolisScenario=bootstrap/collision/structure/restart-write/restart-read in fresh roots."
+}
 val metropolisScenario=providers.gradleProperty("metropolisScenario").getOrElse("none")
 require(metropolisScenario in listOf("none","bootstrap","collision","structure","restart-write","restart-read")) { "Unknown metropolisScenario" }
 require(metropolisScenario=="none" || profile!="core") { "Metropolis native checks require structural or visual provider profile" }
@@ -187,6 +190,11 @@ val paletteDependencyContracts by tasks.registering(Exec::class) {
     commandLine("python3", "-B", "palette/test_runtime_dependencies.py")
 }
 tasks.register("verifyFast") { group="verification"; dependsOn("classes", ":planner:check", parallelIsolationContracts, dependencyVerificationContracts, scriptContracts, completenessContracts, startupDiagnosticContracts, restartContracts, clientReviewContracts, generationCorpusContracts, traversalContracts, evidenceRetentionContracts, authoredPaletteContracts, metropolisScriptContracts, paletteDependencyContracts) }
+tasks.register<Exec>("canonicalPackageContracts") {
+    group="verification"
+    dependsOn("reobfJar")
+    commandLine("python3", "-B", "scripts/verify_canonical_package.py", tasks.named<Jar>("jar").get().archiveFile.get().asFile.absolutePath)
+}
 val prepareHarness by tasks.registering(Exec::class) {
     commandLine("python3", "-B", "scripts/prepare_harness.py", profile, restartPhase, fixtureSeed, paletteProfile)
 }
@@ -197,18 +205,11 @@ tasks.register("verifyWorld") {
     dependsOn("runGameTestServer")
     doLast {
         val log=workRoot.resolve("gametest/$profile/logs/latest.log")
-        val authoredScenario=if(emptyFixture) "generation.bootstrap" else if(restartPhase=="none") "generation.native" else "generation.restart"
-        val expected=providers.exec {
-            commandLine("python3", "-B", "scripts/scenario_contract.py", authoredScenario, "--count")
-        }.standardOutput.asText.get().trim().toInt()
-        require(expected>0) { "Authored native scenario must contain required tests" }
-        val verification=providers.exec {
-            commandLine("python3", "-B", "scripts/verify_runtime_log.py", log.absolutePath, "--expected-tests", expected.toString(), "--scenario", authoredScenario)
-            isIgnoreExitValue=true
-        }
-        val verdict=verification.result.get()
-        println(verification.standardOutput.asText.get())
-        require(verdict.exitValue==0) { "Native assertions alone are insufficient: strict runtime log gate failed" }
+        val scenario=if(metropolisScenario=="none") "structure" else metropolisScenario
+        providers.exec {
+            commandLine("python3", "-B", "scripts/verify_metropolis.py", log.absolutePath,
+                "--scenario", scenario, "--seed", fixtureSeed, "--palette-profile", paletteProfile, "--task-witness-only")
+        }.result.get().assertNormalExitValue()
     }
 }
 tasks.register("verifyMetropolis") {
@@ -232,7 +233,7 @@ val toolingContracts by tasks.registering(Exec::class) {
 tasks.register("verifyGeneration") {
     group="verification"
     description="Generation-only build and pure contracts; NOT native, traversal, visual or gameplay acceptance"
-    dependsOn("verifyFast", "jar", toolingContracts)
+    dependsOn("verifyFast", "jar", toolingContracts, "canonicalPackageContracts")
 }
 tasks.register("verifyFull") {
     group="verification"; dependsOn("verifyFast", "verifyWorld", verifyCoverage)

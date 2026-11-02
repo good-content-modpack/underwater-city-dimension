@@ -33,7 +33,7 @@ public final class MetropolisChunkGenerator extends AbyssalChunkGenerator {
     public MetropolisChunkGenerator(BiomeSource source,int version,Optional<AuthoredPaletteSpec.Profile> profile) {
         super(source,CityPlanner.VERSION);
         if(version!=MetropolisPlanner.GENERATOR_VERSION)
-            throw new IllegalArgumentException("Unsupported persisted metropolis generator version "+version+"; expected "+MetropolisPlanner.GENERATOR_VERSION+". Use a fresh disposable review world; no migration or regeneration is performed.");
+            throw new IllegalArgumentException("Unsupported persisted metropolis generator version "+version+"; expected "+MetropolisPlanner.GENERATOR_VERSION+". Create a fresh world; old saves are unsupported and no migration or regeneration is performed.");
         // Only new datapack input may omit the profile. Every encoded save stores the resolved literal.
         // Production defaults to authored assets; vanilla is a deliberately selected harness/standalone profile.
         paletteProfile=profile.orElseGet(()->AuthoredPaletteSpec.Profile.parse(System.getProperty("abyssal.paletteProfile","authored_modded")));

@@ -43,7 +43,7 @@ public final class MetropolisStructuralChecks {
         if(result!=ProcessedBlockOperation.FALL) throw new IllegalStateException("Unsupported frame control must fall, not be immune: "+result);
         FixturePlacement.set(world,floating,Blocks.AIR.defaultBlockState());
     }
-    private static void log(String text) { com.mojang.logging.LogUtils.getLogger().info("ABYSSAL_METROPOLIS {}",text); }
+    private static void log(String text) { com.mojang.logging.LogUtils.getLogger().info("ABYSSAL_METROPOLIS {} dimension={}",text,HarnessCommands.DIMENSION.location()); }
     private static final class Sweep {
         final GameTestHelper helper;final ServerLevel world;final RBPLevel nativeLevel;final MetropolisPlanner planner;
         final AuthoredPaletteSpec.Profile palette;final List<MetropolisBlueprint.ChunkColumn> columns;

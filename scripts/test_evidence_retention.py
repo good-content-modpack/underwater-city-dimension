@@ -113,7 +113,7 @@ class EvidenceRetentionContracts(unittest.TestCase):
         with patch.object(harness, 'BASE', out), patch.object(harness, 'prepare'), contextlib.redirect_stdout(io.StringIO()), patch.dict(os.environ, ABYSSAL_ACCEPT_EULA='true', ABYSSAL_PREPARE_TARGET='gametest'):
             harness.prepare_inputs('structural')
             world = out / 'gametest/structural/world'
-            world.mkdir()
+            self.assertTrue((world / 'datapacks/abyssal-control/pack.mcmeta').is_file())
             (world / 'level.dat').write_bytes(b'just created seed')
             log = out / 'gametest/structural/logs/latest.log'
             log.parent.mkdir()

@@ -21,12 +21,15 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 /** v12 ONLY. Forced collision fixtures never masquerade as ordinary player loading. */
 @PrefixGameTestTemplate(false)
 public final class MetropolisGameTests {
-    public static final ResourceKey<Level> DIMENSION=ResourceKey.create(Registries.DIMENSION,new ResourceLocation(AbyssalCityMod.ID,"metropolis_preview"));
+    public static final ResourceKey<Level> DIMENSION=HarnessCommands.DIMENSION;
     public static final String TEST_ID="metropolisgametests.metropolisgenerationcontract";
     private MetropolisGameTests() {}
     @GameTest(templateNamespace=AbyssalCityMod.ID,template="probe",timeoutTicks=24000,batch="metropolis-v12")
     public static void metropolisGenerationContract(GameTestHelper helper) {
-        String scenario=System.getProperty("abyssal.metropolisScenario","none");
+        String scenario=System.getProperty("abyssal.metropolisScenario","structure");
+        if("none".equals(scenario)) scenario="structure";
+        ResourceKey<Level> removed=ResourceKey.create(Registries.DIMENSION,ResourceLocation.fromNamespaceAndPath(AbyssalCityMod.ID,"metropolis_preview"));
+        if(helper.getLevel().getServer().getLevel(removed)!=null) { helper.fail("Removed preview dimension is still loaded"); return; }
         var world=helper.getLevel().getServer().getLevel(DIMENSION);
         if(world==null||!(world.getChunkSource().getGenerator() instanceof MetropolisChunkGenerator)) { helper.fail("Real v12 metropolis dimension/generator missing"); return; }
         String seed=System.getProperty("abyssal.expectedSeed");
@@ -37,6 +40,7 @@ public final class MetropolisGameTests {
             var actual=((MetropolisChunkGenerator)world.getChunkSource().getGenerator()).paletteProfile();
             if(actual!=requested)throw new IllegalStateException("Persisted generator palette differs from requested runtime profile");
             AuthoredPaletteNativeContracts.verify(actual);
+            verifyCanonicalIdentity(world);
             com.mojang.logging.LogUtils.getLogger().info("ABYSSAL_METROPOLIS_PALETTE profile={} version=12 seed={} verified=true",System.getProperty("abyssal.paletteProfile","vanilla_core"),world.getSeed());
         }catch(RuntimeException failure){helper.fail(failure.toString());return;}
         switch(scenario) {
@@ -50,7 +54,28 @@ public final class MetropolisGameTests {
             default -> helper.fail("Unknown metropolis scenario "+scenario);
         }
     }
-    private static void log(String message) { com.mojang.logging.LogUtils.getLogger().info("ABYSSAL_METROPOLIS {}",message); }
+    private static void verifyCanonicalIdentity(ServerLevel world) {
+        var generator=(MetropolisChunkGenerator)world.getChunkSource().getGenerator();
+        var ops=RegistryOps.create(com.mojang.serialization.JsonOps.INSTANCE,world.registryAccess());
+        var encoded=MetropolisChunkGenerator.CODEC.encodeStart(ops,generator).result()
+            .orElseThrow(()->new IllegalStateException("Cannot serialize canonical generator")).getAsJsonObject();
+        if(encoded.get("generator_version").getAsInt()!=12
+                ||!encoded.get("palette_profile").getAsString().equals(generator.paletteProfile().id()))
+            throw new IllegalStateException("Canonical generator did not persist v12 and resolved palette");
+        var decoded=MetropolisChunkGenerator.CODEC.parse(ops,encoded).result()
+            .orElseThrow(()->new IllegalStateException("Cannot decode persisted canonical generator"));
+        if(decoded.paletteProfile()!=generator.paletteProfile()) throw new IllegalStateException("Palette changed on decode");
+        var wrong=encoded.deepCopy();wrong.addProperty("generator_version",11);
+        boolean rejected;
+        try { rejected=MetropolisChunkGenerator.CODEC.parse(ops,wrong).result().isEmpty(); }
+        catch(IllegalArgumentException expected) { rejected=true; }
+        if(!rejected) throw new IllegalStateException("Legacy generator version was accepted by Metropolis");
+        var command=world.getServer().getCommands().getDispatcher().getRoot().getChild("abyssal");
+        if(Boolean.getBoolean("abyssal.harness")&&(command==null||command.getChild("enter")==null
+                ||command.getChild("inspect")==null||command.getChild("preview")!=null))
+            throw new IllegalStateException("Canonical harness command surface differs");
+    }
+    private static void log(String message) { com.mojang.logging.LogUtils.getLogger().info("ABYSSAL_METROPOLIS {} dimension={}",message,DIMENSION.location()); }
     private record WalkCase(String id,Box bounds,Point start,List<Point> targets,boolean spine,boolean dryOnly) {
         WalkCase(String id,Box bounds,Point start,List<Point> targets,boolean spine){this(id,bounds,start,targets,spine,false);}
     }
@@ -222,15 +247,29 @@ public final class MetropolisGameTests {
                 var parcel=planner.blueprint(0,0).layout().parcels().get(0);var b=parcel.bounds();
                 BlockPos edited=new BlockPos(b.x0()+2,b.y0(),b.z0()+2);
                 tag=new CompoundTag();tag.putInt("version",12);tag.putLong("seed",world.getSeed());tag.putLong("edited",edited.asLong());
+                tag.putString("dimension",world.dimension().location().toString());
+                tag.putString("generator","better_abyssal_city:metropolis");
+                tag.putString("palette_profile",((MetropolisChunkGenerator)world.getChunkSource().getGenerator()).paletteProfile().id());
+                var authored=planner.blueprint(0,0).signs().get(0).position();
+                tag.putLong("sign_pos",new BlockPos(authored.x(),authored.y(),authored.z()).asLong());
             } else {
                 tag=NbtIo.readCompressed(path.toFile());
-                if(tag.getInt("version")!=12||tag.getLong("seed")!=world.getSeed())throw new IllegalStateException("v12 restart seed/version mismatch");
+                if(tag.getInt("version")!=12||tag.getLong("seed")!=world.getSeed()
+                        ||!tag.getString("dimension").equals(world.dimension().location().toString())
+                        ||!tag.getString("generator").equals("better_abyssal_city:metropolis")
+                        ||!tag.getString("palette_profile").equals(((MetropolisChunkGenerator)world.getChunkSource().getGenerator()).paletteProfile().id()))
+                    throw new IllegalStateException("Metropolis restart dimension/generator/palette/seed/version mismatch");
             }
         } catch(Exception failure) {helper.fail(failure.toString());return;}
         BlockPos edited=BlockPos.of(tag.getLong("edited"));
         var future=world.getChunkSource().getChunkFuture(edited.getX()>>4,edited.getZ()>>4,ChunkStatus.FULL,true);boolean[] done={false};
-        helper.onEachTick(()->{if(done[0]||!future.isDone())return;done[0]=true;try {
+        BlockPos signPos=BlockPos.of(tag.getLong("sign_pos"));
+        var signFuture=world.getChunkSource().getChunkFuture(signPos.getX()>>4,signPos.getZ()>>4,ChunkStatus.FULL,true);
+        helper.onEachTick(()->{if(done[0]||!future.isDone()||!signFuture.isDone())return;done[0]=true;try {
             var chunk=future.join().left().orElseThrow();
+            var signChunk=signFuture.join().left().orElseThrow();
+            if(!(signChunk.getBlockEntity(signPos) instanceof net.minecraft.world.level.block.entity.SignBlockEntity sign))
+                throw new IllegalStateException("Restart wayfinding sign missing");
             if(write) {
                 var original=chunk.getBlockState(edited);if(original.isAir()||original.is(Blocks.WATER))throw new IllegalStateException("v12 edit control is not original architecture");
                 tag.putString("original",original.toString());
@@ -239,13 +278,17 @@ public final class MetropolisGameTests {
                 if(chunk.getBlockState(control).isAir()||chunk.getBlockState(control).is(Blocks.WATER))throw new IllegalStateException("v12 intact architecture control missing");
                 world.setBlock(edited,Blocks.AIR.defaultBlockState(),2);world.setBlock(built,Blocks.MAGENTA_CONCRETE.defaultBlockState(),2);
                 if(!world.getBlockState(edited).isAir()||!world.getBlockState(built).is(Blocks.MAGENTA_CONCRETE))throw new IllegalStateException("v12 edit was not actually applied");
-                chunk.setUnsaved(true);world.getChunkSource().save(true);
+                sign.setText(sign.getText(true).setMessage(0,net.minecraft.network.chat.Component.literal("Restart persistence")),true);
+                sign.setChanged();tag.put("sign_nbt",sign.saveWithFullMetadata());
+                signChunk.setUnsaved(true);chunk.setUnsaved(true);world.getChunkSource().save(true);
                 try(var output=Files.newOutputStream(path,StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE)) {NbtIo.writeCompressed(tag,output);}
             } else {
+                if(!sign.saveWithFullMetadata().equals(tag.getCompound("sign_nbt")))
+                    throw new IllegalStateException("Persisted sign text/NBT changed after restart");
                 if(!chunk.getBlockState(edited).isAir()||!chunk.getBlockState(BlockPos.of(tag.getLong("built"))).is(Blocks.MAGENTA_CONCRETE)
                         ||!chunk.getBlockState(BlockPos.of(tag.getLong("control"))).toString().equals(tag.getString("control_state")))throw new IllegalStateException("v12 persisted edits/control reconstructed/lost after restart-from-copy");
             }
-            log("scenario="+scenario+" version=12 seed="+world.getSeed()+" edited="+edited.asLong()+" built="+tag.getLong("built")+" persisted_edits=2 control_intact=true forced_fixture=true ordinary_loading=false");helper.succeed();
+            log("scenario="+scenario+" version=12 seed="+world.getSeed()+" edited="+edited.asLong()+" built="+tag.getLong("built")+" persisted_edits=2 control_intact=true sign_persisted=true identity_persisted=true forced_fixture=true ordinary_loading=false");helper.succeed();
         }catch(Exception failure){helper.fail(failure.toString());}});
     }
 }

@@ -38,6 +38,19 @@ def copy_inputs(source, target):
                     stream.write(file.read_bytes())
 
 
+def prepare_control_dimension(world):
+    """Test-only vanilla world for physics scope negatives; never part of the mod jar."""
+    pack = world / 'datapacks/abyssal-control'
+    pack.mkdir(parents=True, exist_ok=True)
+    write_once(pack / 'pack.mcmeta', json.dumps({'pack': {'pack_format': 15, 'description': 'Abyssal physics scope control (harness only)'}}) + '\n')
+    dimension = pack / 'data/abyssal_harness/dimension/control.json'
+    dimension.parent.mkdir(parents=True, exist_ok=True)
+    write_once(dimension, json.dumps({'type': 'minecraft:overworld', 'generator': {
+        'type': 'minecraft:flat', 'settings': {'biome': 'minecraft:plains',
+        'layers': [{'block': 'minecraft:bedrock', 'height': 1}],
+        'lakes': False, 'features': False, 'structure_overrides': []}}}) + '\n')
+
+
 def prepare_inputs(profile, phase='none', seed=7182, palette_profile='vanilla_core'):
     if profile not in ('core', 'structural', 'visual'):
         raise ValueError('Unknown profile')
@@ -93,6 +106,10 @@ def prepare_inputs(profile, phase='none', seed=7182, palette_profile='vanilla_co
             copy_inputs(ROOT / 'harness/config', dest / 'config')
         write_once(dest / 'server.properties', f'server-ip=127.0.0.1\nserver-port=25576\nview-distance=8\nsimulation-distance=6\nlevel-seed={seed}\nspawn-protection=0\nonline-mode=false\n')
         copy_inputs(ROOT / 'src/main/resources/gameteststructures', dest / 'gameteststructures')
+        # Client review worlds are explicit copies of gametest bootstrap worlds.
+        # Never alter a copied world's provenance, or inject fixtures into player saves.
+        if category in ('gametest', 'server') and copy_kind is None and phase != 'read':
+            prepare_control_dimension(dest / 'world')
     print(f'Prepared {profile} isolated fixture inputs without evidence replacement')
 
 

@@ -22,12 +22,12 @@ def fixture_log(scenario='bootstrap', seed=7182, palette='vanilla_core'):
         'bootstrap': 'loaded_chunks=0 forced_chunks=0 explicit_full_requests=0',
         'collision': 'fluid_control=true generated_source_interfaces=12345 buildings=48 spines=3 public_pieces=9 authored_rooms=400 room_targets=409 visits=123 shape_queries=999 route_targets=1000 minimum_settle_ticks=100 max_step=0.5 forced_fixture=true ordinary_loading=false owned_tickets=0',
         'structure': 'authored_cells=1000000 native_checks=100000 settled_ticks=1200 settling_checks=1200 coverage=full forced_fixture=true ordinary_loading=false owned_tickets=0 fluid_control=true generated_source_interfaces=12345 requested_chunks=2048 loaded_chunks_final=2048 sign_shape_control=true sign_orientations=4 sign_mounted=4 sign_detached=4 sign_unsupported=4 sign_scope_negatives=5 sign_crush=0 sign_fixture_restored=true sign_fixture_cells=1000 sign_fixture_restored_cells=1000 sign_owned_tickets=0',
-        'restart-write': 'edited=123 built=456 persisted_edits=2 control_intact=true forced_fixture=true ordinary_loading=false',
-        'restart-read': 'edited=123 built=456 persisted_edits=2 control_intact=true forced_fixture=true ordinary_loading=false',
+        'restart-write': 'edited=123 built=456 persisted_edits=2 control_intact=true sign_persisted=true identity_persisted=true forced_fixture=true ordinary_loading=false',
+        'restart-read': 'edited=123 built=456 persisted_edits=2 control_intact=true sign_persisted=true identity_persisted=true forced_fixture=true ordinary_loading=false',
     }
     return ('Prototype source input SHA-256: ' + 'a' * 64 + '\n'
             f'ABYSSAL_METROPOLIS_PALETTE profile={palette} version=12 seed={seed} verified=true\n'
-            f'ABYSSAL_METROPOLIS scenario={scenario} version=12 seed={seed} {fields[scenario]}\n'
+            f'ABYSSAL_METROPOLIS scenario={scenario} version=12 seed={seed} {fields[scenario]} dimension=better_abyssal_city:abyssal\n'
             f'ABYSSAL_NATIVE_TEST id={TEST_ID} result=PASS required=true native_id=metropolisgenerationcontract\n'
             'All 1 required tests passed :)\nBUILD SUCCESSFUL\n')
 
@@ -45,6 +45,18 @@ def fixture():
 
 
 class MetropolisNativeContracts(unittest.TestCase):
+    def test_canonical_identity_and_restart_sign_witnesses_cannot_be_grandfathered(self):
+        for scenario in SCENARIOS:
+            text=fixture_log(scenario)
+            for value in ('better_abyssal_city:metropolis_preview', 'minecraft:overworld', ''):
+                candidate=text.replace('dimension=better_abyssal_city:abyssal', 'dimension='+value)
+                with self.subTest(scenario=scenario, dimension=value), self.assertRaises(ValueError):
+                    validate(candidate,scenario,7182)
+        for scenario in ('restart-write','restart-read'):
+            for field in ('sign_persisted=true', 'identity_persisted=true'):
+                with self.subTest(scenario=scenario, missing=field), self.assertRaises(ValueError):
+                    validate(fixture_log(scenario).replace(field,''),scenario,7182)
+
     def test_all_exact_scenarios_and_explicit_palettes(self):
         for scenario in SCENARIOS:
             for palette in ('vanilla_core', 'authored_modded'):
@@ -303,7 +315,7 @@ class MetropolisNativeContracts(unittest.TestCase):
 
     def test_pre_generated_client_source_and_unsafe_world_refused(self):
         source, target, receipt, log, base = self.make_writer()
-        region = source / 'dimensions/better_abyssal_city/metropolis_preview/region/old.mca'
+        region = source / 'dimensions/better_abyssal_city/abyssal/region/old.mca'
         region.parent.mkdir(parents=True)
         region.write_bytes(b'pre-generated')
         with self.assertRaisesRegex(RuntimeError, 'pre-generated'):
