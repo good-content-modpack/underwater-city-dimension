@@ -1223,9 +1223,9 @@
          <artifact name="immersive-weathering-592449-6116941.jar"><sha256 value="b88353d6efe18635bac2d4169e704320987e9678fd683217195dcdcf2c1ca1ba" origin="Exact authored palette closure; raw JAR matches pack-pinned SHA-1, POM declares no transitive dependencies"/></artifact>
          <artifact name="immersive-weathering-592449-6116941.pom"><sha256 value="e5f3b13bbfeef5ef969d1271ebc110894d81e7c8f5f3d489e0c0f27938d85f8e" origin="Exact authored palette closure; raw JAR matches pack-pinned SHA-1, POM declares no transitive dependencies"/></artifact>
       </component>
-      <component group="curse.maven" name="moonlight-499980" version="8261419">
-         <artifact name="moonlight-499980-8261419.jar"><sha256 value="007c05ae799417ca7aa26669c5d97be9dface5b6fc27aca4ca8031cafe4ddd6e" origin="Exact authored palette closure; raw JAR matches pack-pinned SHA-1, POM declares no transitive dependencies"/></artifact>
-         <artifact name="moonlight-499980-8261419.pom"><sha256 value="7827f212071eb97bed9f2dae47503b0209d1919ab393bd12fd4c0befd7bf042c" origin="Exact authored palette closure; raw JAR matches pack-pinned SHA-1, POM declares no transitive dependencies"/></artifact>
+      <component group="curse.maven" name="moonlight-499980" version="9493250">
+         <artifact name="moonlight-499980-9493250.jar"><sha256 value="b8488c5004906c8d16f764dd121eaf1c01c7ef614a3f8d6b029f05c9bbcd7754" origin="Exact authored palette closure; raw JAR matches pack-pinned SHA-1, POM declares no transitive dependencies"/></artifact>
+         <artifact name="moonlight-499980-9493250.pom"><sha256 value="1775e12bbbca46473c6df4b637cbb124eca4758e25bb0064f29fca748da1800f" origin="Exact authored palette closure; raw JAR matches pack-pinned SHA-1, POM declares no transitive dependencies"/></artifact>
       </component>
    </components>
 </verification-metadata>

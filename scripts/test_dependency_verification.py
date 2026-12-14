@@ -30,7 +30,7 @@ AUTHORED_COMPONENTS = {
     ('curse.maven', 'create-328085', '7178761'): 'd890d65043057ce33c7677dafd8ae34ce76f3aa65274cdf9ba2bac1fd242acd6',
     ('curse.maven', 'createdeco-509285', '6373226'): 'efd9f6c8e8f208bc78c3a345a9f790b82f6a38ebbadd583c6a245f91556e7ef1',
     ('curse.maven', 'immersive-weathering-592449', '6116941'): 'd9147686e28fea41171bdb3141d653230e4c22f2a25213caf467e4e5190edaee',
-    ('curse.maven', 'moonlight-499980', '8261419'): 'ef474285cad3a164037bf788d02fa38668b4593ffd6eae060f2bd7a71afe3381',
+    ('curse.maven', 'moonlight-499980', '9493250'): '67d3e807e67cade33448dccf2797a45890ef51e6a03217e5e34f69caf3d2fc2e',
 }
 
 def coordinate(version):

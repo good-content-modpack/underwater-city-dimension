@@ -123,7 +123,7 @@ dependencies {
         runtimeOnly(fg.deobf("curse.maven:createdeco-509285:6373226"))
         runtimeOnly(fg.deobf("curse.maven:immersive-weathering-592449:6116941"))
         runtimeOnly(fg.deobf("curse.maven:create-328085:7178761"))
-        runtimeOnly(fg.deobf("curse.maven:moonlight-499980:8261419"))
+        runtimeOnly(fg.deobf("curse.maven:moonlight-499980:9493250"))
     }
     if(profile == "visual") {
         runtimeOnly(fg.deobf("curse.maven:embeddium-908741:5681725"))

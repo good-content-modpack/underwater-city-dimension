@@ -14,7 +14,7 @@ PINS = {
     'createdeco-2.0.3-1.20.1-forge.jar': '54c8ad5686b846310bca9e69982a455e668dede3',
     'immersive_weathering-1.20.1-2.0.5-forge.jar': 'd89ad3793ffb97df27f415ac6cc07c61460dd9f3',
     'create-1.20.1-6.0.8.jar': 'b13d912b9247a38d66d11598c121442585a1c1e9',
-    'moonlight-1.20-2.16.34-forge.jar': '5e20f2f0ce56a534accb32f80853d5a246599a4d',
+    'moonlight-1.20-2.16.39-forge.jar': '12405de298c0d6c8ba53effdc5c8f28edee3aadc',
 }
 
 

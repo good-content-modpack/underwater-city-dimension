@@ -12,6 +12,6 @@
     {"id":"createdeco","project":509285,"file":6373226,"filename":"createdeco-2.0.3-1.20.1-forge.jar","sha1":"54c8ad5686b846310bca9e69982a455e668dede3","profiles":["structural","visual"],"palette_profiles":["authored_modded"],"side":"both"},
     {"id":"immersive_weathering","project":592449,"file":6116941,"filename":"immersive_weathering-1.20.1-2.0.5-forge.jar","sha1":"d89ad3793ffb97df27f415ac6cc07c61460dd9f3","profiles":["structural","visual"],"palette_profiles":["authored_modded"],"side":"both"},
     {"id":"create","project":328085,"file":7178761,"filename":"create-1.20.1-6.0.8.jar","sha1":"b13d912b9247a38d66d11598c121442585a1c1e9","profiles":["structural","visual"],"palette_profiles":["authored_modded"],"side":"both"},
-    {"id":"moonlight","project":499980,"file":8261419,"filename":"moonlight-1.20-2.16.34-forge.jar","sha1":"5e20f2f0ce56a534accb32f80853d5a246599a4d","profiles":["structural","visual"],"palette_profiles":["authored_modded"],"side":"both"}
+    {"id":"moonlight","project":499980,"file":9493250,"filename":"moonlight-1.20-2.16.39-forge.jar","sha1":"12405de298c0d6c8ba53effdc5c8f28edee3aadc","profiles":["structural","visual"],"palette_profiles":["authored_modded"],"side":"both"}
   ]
 }

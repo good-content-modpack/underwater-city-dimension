@@ -324,13 +324,13 @@
       }
     },
     {
-      "artifact": "moonlight-1.20-2.16.34-forge.jar",
-      "sha1": "5e20f2f0ce56a534accb32f80853d5a246599a4d",
-      "sha256": "007c05ae799417ca7aa26669c5d97be9dface5b6fc27aca4ca8031cafe4ddd6e",
+      "artifact": "moonlight-1.20-2.16.39-forge.jar",
+      "sha1": "12405de298c0d6c8ba53effdc5c8f28edee3aadc",
+      "sha256": "b8488c5004906c8d16f764dd121eaf1c01c7ef614a3f8d6b029f05c9bbcd7754",
       "mods": [
         {
           "modId": "moonlight",
-          "version": "1.20-2.16.34",
+          "version": "1.20-2.16.39",
           "displayName": "Moonlight Library",
           "authors": "MehVahdJukaar",
           "modUrl": "https://www.curseforge.com/minecraft/mc-mods/selene",

@@ -43,7 +43,7 @@ class PaletteDependencyContracts(unittest.TestCase):
             'createdeco': (509285, 6373226, '54c8ad5686b846310bca9e69982a455e668dede3'),
             'immersive_weathering': (592449, 6116941, 'd89ad3793ffb97df27f415ac6cc07c61460dd9f3'),
             'create': (328085, 7178761, 'b13d912b9247a38d66d11598c121442585a1c1e9'),
-            'moonlight': (499980, 8261419, '5e20f2f0ce56a534accb32f80853d5a246599a4d'),
+            'moonlight': (499980, 9493250, '12405de298c0d6c8ba53effdc5c8f28edee3aadc'),
         }
         for key, pin in expected.items():
             self.assertEqual((entries[key]['project'], entries[key]['file'], entries[key]['sha1']), pin)
