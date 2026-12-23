@@ -1,4 +1,4 @@
-# Better Abyssal City — playtest qualification inventory (source, not a run report)
+# Underwater City Dimension (Prototype) — playtest qualification inventory (source, not a run report)
 
 **Status:** authoring inventory only; no tests, builds, native launches, client runs or pack checks were executed for this document. This checkout is not evidence that its sources are the binaries staged in the selected build-69 pack. Compare source revision, reobfuscated jar and staged artifact identity before attributing any result to that candidate. A qualification campaign for the friends' world is still pending; the following contracts are not a claim that the full campaign has been authored or passed.
 
