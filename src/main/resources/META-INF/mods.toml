@@ -4,7 +4,7 @@ license="MIT"
 [[mods]]
 modId="better_abyssal_city"
 version="0.1.0"
-displayName="Better Abyssal City — Prototype"
+displayName="Underwater City Dimension (Prototype)"
 description='''Isolated generation-first underwater city experiment. Not main-pack content.'''
 [[dependencies.better_abyssal_city]]
 modId="forge"
