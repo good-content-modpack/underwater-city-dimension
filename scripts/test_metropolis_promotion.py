@@ -7,16 +7,16 @@ import unittest
 from prepare_harness import prepare_control_dimension
 
 ROOT = Path(__file__).resolve().parents[1]
-JAVA = ROOT / 'src/main/java/com/bettercontent/abyssal'
+JAVA = ROOT / 'src/main/java/com/goodcontent/underwatercity'
 
 
 class PromotionContracts(unittest.TestCase):
     def test_one_dimension_and_one_public_generator(self):
-        resources = ROOT / 'src/main/resources/data/better_abyssal_city'
+        resources = ROOT / 'src/main/resources/data/underwater_city'
         self.assertEqual([p.name for p in (resources / 'dimension').glob('*.json')], ['abyssal.json'])
         data = json.loads((resources / 'dimension/abyssal.json').read_text())
-        self.assertEqual(data['type'], 'better_abyssal_city:abyssal')
-        self.assertEqual(data['generator']['type'], 'better_abyssal_city:metropolis')
+        self.assertEqual(data['type'], 'underwater_city:abyssal')
+        self.assertEqual(data['generator']['type'], 'underwater_city:metropolis')
         self.assertEqual(data['generator']['generator_version'], 12)
         self.assertNotIn('palette_profile', data['generator'])
         mod = (JAVA / 'AbyssalCityMod.java').read_text()

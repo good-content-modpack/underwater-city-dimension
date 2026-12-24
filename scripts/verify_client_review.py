@@ -12,7 +12,7 @@ def findings(text, classified=None):
     prepared=re.findall(r'ABYSSAL_REVIEW_PREPARED scene=(\d+) explicit_full_chunks=9 max_in_flight=2',text)
     if prepared!=[str(i) for i in range(16)]: issues.append('Expected sixteen bounded native preparations')
     if text.count('ABYSSAL_REVIEW_TICKETS_RELEASED centers=6')!=1: issues.append('Missing/duplicate owned native ticket release')
-    scenes=re.findall(r'ABYSSAL_REVIEW_CAPTURED scene=(\d+) file=.+? dimension=better_abyssal_city:abyssal position=\([^)]+\)',text)
+    scenes=re.findall(r'ABYSSAL_REVIEW_CAPTURED scene=(\d+) file=.+? dimension=underwater_city:abyssal position=\([^)]+\)',text)
     if scenes!=[str(i) for i in range(16)]: issues.append('Expected exactly sixteen ordered native scene observations')
     if text.count('ABYSSAL_REVIEW_COMPLETE captures=16; human visual/gameplay acceptance remains pending')!=1:
         issues.append('Missing/duplicate native capture completion')

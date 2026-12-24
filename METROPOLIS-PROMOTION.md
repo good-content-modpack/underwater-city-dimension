@@ -1,7 +1,7 @@
 # Canonical Abyssal Metropolis (fresh worlds only)
 
-The mod now ships one dimension, `better_abyssal_city:abyssal`, using
-`better_abyssal_city:metropolis` generator version 12. The `metropolis_preview`
+The mod now ships one dimension, `underwater_city:abyssal`, using
+`underwater_city:metropolis` generator version 12. The `metropolis_preview`
 dimension and the registered v11 `city` generator are removed. Minecraft's
 Overworld and player spawn are unchanged.
 
@@ -43,7 +43,7 @@ Copied bootstrap/restart worlds retain this datapack without rewriting provenanc
   dimension, command surface, v12/profile serialization, and wrong-version
   rejection. Restart checks retain modified architecture, construction, sign
   text/NBT, and dimension/generator/profile identity.
-- Native, journey, and capture evidence must identify `better_abyssal_city:abyssal`.
+- Native, journey, and capture evidence must identify `underwater_city:abyssal`.
   Synthetic contracts explicitly reject historical preview identities.
 - `harness/scenarios.json` records retired v11 scenarios and their Metropolis
   replacements. Requirements for layered cities, restart, rail, and ordinary

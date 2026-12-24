@@ -38,7 +38,7 @@ def validate_native_witness(text, scenario, seed, palette='vanilla_core'):
         raise ValueError('Missing/duplicate v12 scenario witness')
     result = records[0]
     if (result.get('scenario') != scenario or result.get('version') != '12' or result.get('seed') != str(seed)
-            or result.get('dimension') != 'better_abyssal_city:abyssal'):
+            or result.get('dimension') != 'underwater_city:abyssal'):
         raise ValueError('Native scenario/seed/version/canonical dimension mismatch')
     palettes = re.findall(r'ABYSSAL_METROPOLIS_PALETTE profile=(\S+) version=12 seed=(-?\d+) verified=true', text)
     if palettes != [(palette, str(seed))]:

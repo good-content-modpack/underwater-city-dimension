@@ -14,7 +14,7 @@ def records(messages, thread='Render thread'):
 
 def captures():
     prepared=[f'ABYSSAL_REVIEW_PREPARED scene={i} explicit_full_chunks=9 max_in_flight=2' for i in range(16)]
-    lines=prepared+[f'ABYSSAL_REVIEW_CAPTURED scene={i} file=/fixture/{i}.png dimension=better_abyssal_city:abyssal position=(1.0, 2.0, 3.0)' for i in range(16)]
+    lines=prepared+[f'ABYSSAL_REVIEW_CAPTURED scene={i} file=/fixture/{i}.png dimension=underwater_city:abyssal position=(1.0, 2.0, 3.0)' for i in range(16)]
     lines.append('ABYSSAL_REVIEW_COMPLETE captures=16; human visual/gameplay acceptance remains pending')
     lines.append('ABYSSAL_REVIEW_TICKETS_RELEASED centers=6')
     lines.append('ABYSSAL_REVIEW_NETWORK prefer_ipv6=false')

@@ -42,7 +42,7 @@ def main():
         fcntl.lockf(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
         shutil.copytree(source,target)
     finally: os.close(fd)
-    if any(target.glob('dimensions/better_abyssal_city/abyssal/region/*.mca')):
+    if any(target.glob('dimensions/underwater_city/abyssal/region/*.mca')):
         raise RuntimeError('Ordinary traversal requires no pre-generated Abyssal regions')
     require_absent(CAPTURES)
     CAPTURES.mkdir()

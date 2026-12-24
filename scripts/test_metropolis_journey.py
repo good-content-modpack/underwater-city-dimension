@@ -29,7 +29,7 @@ def lines(path, records):
 def boot_log():
     return (f'Prototype source input SHA-256: {SOURCE}\n'
             f'ABYSSAL_METROPOLIS_PALETTE profile={PALETTE} version=12 seed={SEED} verified=true\n'
-            f'ABYSSAL_METROPOLIS scenario=bootstrap version=12 seed={SEED} loaded_chunks=0 forced_chunks=0 explicit_full_requests=0 dimension=better_abyssal_city:abyssal\n'
+            f'ABYSSAL_METROPOLIS scenario=bootstrap version=12 seed={SEED} loaded_chunks=0 forced_chunks=0 explicit_full_requests=0 dimension=underwater_city:abyssal\n'
             'ABYSSAL_NATIVE_TEST id=metropolisgametests.metropolisgenerationcontract result=PASS required=true\n'
             'All 1 required tests passed :)\nBUILD SUCCESSFUL\n')
 
@@ -43,10 +43,10 @@ def fixture(mode='walk'):
     log=root/'metropolis-bootstrap.log';log.write_text(boot_log())
     target=root/'client/structural/saves/metropolis-review-world';receipt=root/'client/structural/metropolis-copy.json'
     runtime.copy_world(source,target,receipt,log,SEED,PALETTE,'client')
-    region=target/'dimensions/better_abyssal_city/abyssal/region/r.0.0.mca';region.parent.mkdir(parents=True)
+    region=target/'dimensions/underwater_city/abyssal/region/r.0.0.mca';region.parent.mkdir(parents=True)
     region.write_bytes(b'SYNTHETIC NOT A REAL MINECRAFT REGION'+b'\0'*8192)
     out=root/'metropolis-journey';out.mkdir()
-    common=dict(schema=1,mode=mode,seed=SEED,generator_version=12,palette_profile=PALETTE,source_sha256=SOURCE,dimension='better_abyssal_city:abyssal')
+    common=dict(schema=1,mode=mode,seed=SEED,generator_version=12,palette_profile=PALETTE,source_sha256=SOURCE,dimension='underwater_city:abyssal')
     x,z=verifier.center(SEED)
     if mode=='walk':
         goals=[dict(id='transit-entry',kind='WALK',x=x+.5,y=-31,z=z+.5,milestone='')]
@@ -146,7 +146,7 @@ class JourneyContracts(unittest.TestCase):
             elif mutation=='frame':lines(out/'frames.jsonl',[dict(seq=i,interval_ns=0) for i in range(100)])
             elif mutation=='unloads':lines(out/'chunks.jsonl',[dict(action='LOAD')])
             elif mutation=='duplicate-json':(out/'entry.json').write_text('{"seed":7182,"seed":7182}')
-            else:(root/'client/structural/saves/metropolis-review-world/dimensions/better_abyssal_city/abyssal/region/r.0.0.mca').rename(root/'synthetic-region-retained-missing-test.mca')
+            else:(root/'client/structural/saves/metropolis-review-world/dimensions/underwater_city/abyssal/region/r.0.0.mca').rename(root/'synthetic-region-retained-missing-test.mca')
             with self.subTest(mutation=mutation),self.assertRaises(ValueError):verifier.validate(root,'walk',SEED,PALETTE)
 
     def test_native_log_completion_and_each_server_goal_are_exact(self):
@@ -179,7 +179,7 @@ class JourneyContracts(unittest.TestCase):
             with self.subTest(name=name,key=key),self.assertRaises(ValueError):verifier.validate(root,'walk',SEED,PALETTE)
 
     def test_client_readiness_observes_real_cache_not_always_true_level_api(self):
-        source=(Path(__file__).resolve().parents[1]/'src/main/java/com/bettercontent/abyssal/MetropolisJourneyHarness.java').read_text()
+        source=(Path(__file__).resolve().parents[1]/'src/main/java/com/goodcontent/underwatercity/MetropolisJourneyHarness.java').read_text()
         self.assertNotIn('mc.level.hasChunk',source)
         self.assertEqual(3,source.count('clientChunkReceived('))  # two gates plus private helper
         self.assertIn('!clientChunkReceived(mc,mc.player.blockPosition())',source)
@@ -194,7 +194,7 @@ class JourneyContracts(unittest.TestCase):
 
     def test_native_source_has_only_one_entry_no_motion_or_preloading_writes(self):
         stage=Path(__file__).resolve().parents[1]
-        source=(stage/'src/main/java/com/bettercontent/abyssal/MetropolisJourneyHarness.java').read_text()
+        source=(stage/'src/main/java/com/goodcontent/underwatercity/MetropolisJourneyHarness.java').read_text()
         self.assertEqual(1,source.count('.teleportTo('))
         for forbidden in ('.setPos(','.setDeltaMovement(','.moveTo(','.startRiding(','.setChunkForced(','.getChunkFuture(','.addRegionTicket('):
             self.assertNotIn(forbidden,source)

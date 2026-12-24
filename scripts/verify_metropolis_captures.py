@@ -100,7 +100,7 @@ def validate(root, seed, palette='vanilla_core'):
             raise ValueError('Forced fixture/preloading mislabeled ordinary player loading')
         if (data.get('schema') != 1 or data.get('scene') != index or data.get('id') != name or data.get('kind') != kind
                 or data.get('seed') != seed or data.get('generator_version') != 12 or data.get('palette_profile') != palette
-                or data.get('dimension') != 'better_abyssal_city:abyssal' or data.get('file') != png.name):
+                or data.get('dimension') != 'underwater_city:abyssal' or data.get('file') != png.name):
             raise ValueError('Framebuffer receipt identity differs from scene')
         for key in ('x', 'y', 'z', 'yaw', 'pitch'):
             if not isinstance(data.get(key), (float, int)) or not math.isfinite(data[key]) or abs(data[key] - float(camera[key])) > .001:
@@ -126,7 +126,7 @@ def validate(root, seed, palette='vanilla_core'):
                         'png_sha256': hashlib.sha256(png.read_bytes()).hexdigest(), 'camera': data})
     if {path.name for path in out.iterdir()} != expected:
         raise ValueError('Unexpected/stale capture output member')
-    regions = root / 'client/structural/saves/metropolis-review-world/dimensions/better_abyssal_city/abyssal/region'
+    regions = root / 'client/structural/saves/metropolis-review-world/dimensions/underwater_city/abyssal/region'
     if not any(path.stat().st_size > 8192 for path in regions.glob('*.mca')):
         raise ValueError('No actual ordinary-player-generated persisted v12 region')
     return {'schema': 1, 'source_sha256': source_ids[0], 'seed': seed, 'palette_profile': palette,

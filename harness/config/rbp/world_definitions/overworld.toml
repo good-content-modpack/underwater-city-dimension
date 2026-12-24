@@ -1,5 +1,5 @@
 #A list of dimension IDs that should be affected by this definition.
-Dimensions = ["minecraft:overworld", "better_abyssal_city:abyssal", "abyssal_harness:control"]
+Dimensions = ["minecraft:overworld", "underwater_city:abyssal", "abyssal_harness:control"]
 
 #Whether block physics should be enabled for the dimension(s).
 PhysicsEnabled = true
@@ -79,7 +79,7 @@ PhysicsEnabled = true
 
 		"<dtnatures_spirit>",
 
-		"<better_malum_dynamic_trees>",
+		"<dtmalum>",
 
 		"ae2:sky_stone_block",
 

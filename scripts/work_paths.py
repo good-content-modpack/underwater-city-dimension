@@ -6,7 +6,7 @@ import stat
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-OWNER = 'better-abyssal-city-runtime-v1\n'
+OWNER = 'underwater-city-dimension-runtime-v1\n'
 
 
 def no_symlinks(path):

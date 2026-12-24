@@ -30,7 +30,7 @@ def fixture():
         file = f'{index:02d}-{name}.png'
         (out / file).write_bytes(data_png)
         meta = {'schema': 1, 'scene': index, 'id': name, 'kind': kind, 'seed': 7182, 'generator_version': 12,
-                'dimension': 'better_abyssal_city:abyssal', 'palette_profile': 'vanilla_core',
+                'dimension': 'underwater_city:abyssal', 'palette_profile': 'vanilla_core',
                 'file': file, 'x': 1.5, 'y': 1, 'z': -2.5, 'yaw': 90, 'pitch': 4,
                 'eye_height': 1.62, 'gamma': .5, 'night_vision': False, 'stable_client_ticks': 160,
                 'client_loaded_radius': 2, 'client_loaded_chunks': 25, 'render_dispatcher_idle': True,
@@ -43,7 +43,7 @@ def fixture():
     lines += [f'ABYSSAL_METROPOLIS_CAPTURE_COMPLETE seed=7182 version=12 captures={len(SCENES)} forced_chunks=0 explicit_full_requests=0 traversal=false human_acceptance=false', 'BUILD SUCCESSFUL']
     (root / 'metropolis-client.log').write_text('\n'.join(lines) + '\n')
     (root / 'metropolis-bootstrap-result.json').write_text(json.dumps({'source_sha256': 'a' * 64, 'seed': '7182', 'palette_profile': 'vanilla_core'}))
-    region = root / 'client/structural/saves/metropolis-review-world/dimensions/better_abyssal_city/abyssal/region/test.mca'
+    region = root / 'client/structural/saves/metropolis-review-world/dimensions/underwater_city/abyssal/region/test.mca'
     region.parent.mkdir(parents=True)
     region.write_bytes(b'SYNTHETIC unit-test region-size fixture\n' + b'\0' * 8193)
     return root
@@ -78,7 +78,7 @@ class MetropolisCaptureContracts(unittest.TestCase):
                 validate(root, 7182)
 
     def test_metadata_pose_lighting_height_dryness_scope_bound_to_native(self):
-        for key, value in (('dimension', 'better_abyssal_city:metropolis_preview'), ('x', 2000), ('night_vision', True), ('gamma', 1), ('eye_height', 0),
+        for key, value in (('dimension', 'underwater_city:metropolis_preview'), ('x', 2000), ('night_vision', True), ('gamma', 1), ('eye_height', 0),
                            ('dry_body_verified', False), ('human_acceptance', True), ('palette_profile', 'authored_modded'),
                            ('explicit_full_requests', 9), ('stable_client_ticks', 159)):
             root = fixture();path = root / 'metropolis-captures/00-civic-frontage.json';data = json.loads(path.read_text());data[key] = value;path.write_text(json.dumps(data))

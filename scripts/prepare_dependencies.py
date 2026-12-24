@@ -50,7 +50,7 @@ def prepare(profile, palette_profile='vanilla_core'):
     lock = json.loads((ROOT / 'dependencies.lock.json').read_text())
     entries = selected_artifacts(lock, profile, palette_profile)
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    present = {'minecraft', 'forge', 'better_abyssal_city'}
+    present = {'minecraft', 'forge', 'underwater_city'}
     required = set()
     paths = []
     for entry in entries:

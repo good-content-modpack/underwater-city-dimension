@@ -27,7 +27,7 @@ def fixture_log(scenario='bootstrap', seed=7182, palette='vanilla_core'):
     }
     return ('Prototype source input SHA-256: ' + 'a' * 64 + '\n'
             f'ABYSSAL_METROPOLIS_PALETTE profile={palette} version=12 seed={seed} verified=true\n'
-            f'ABYSSAL_METROPOLIS scenario={scenario} version=12 seed={seed} {fields[scenario]} dimension=better_abyssal_city:abyssal\n'
+            f'ABYSSAL_METROPOLIS scenario={scenario} version=12 seed={seed} {fields[scenario]} dimension=underwater_city:abyssal\n'
             f'ABYSSAL_NATIVE_TEST id={TEST_ID} result=PASS required=true native_id=metropolisgenerationcontract\n'
             'All 1 required tests passed :)\nBUILD SUCCESSFUL\n')
 
@@ -48,8 +48,8 @@ class MetropolisNativeContracts(unittest.TestCase):
     def test_canonical_identity_and_restart_sign_witnesses_cannot_be_grandfathered(self):
         for scenario in SCENARIOS:
             text=fixture_log(scenario)
-            for value in ('better_abyssal_city:metropolis_preview', 'minecraft:overworld', ''):
-                candidate=text.replace('dimension=better_abyssal_city:abyssal', 'dimension='+value)
+            for value in ('underwater_city:metropolis_preview', 'minecraft:overworld', ''):
+                candidate=text.replace('dimension=underwater_city:abyssal', 'dimension='+value)
                 with self.subTest(scenario=scenario, dimension=value), self.assertRaises(ValueError):
                     validate(candidate,scenario,7182)
         for scenario in ('restart-write','restart-read'):
@@ -315,7 +315,7 @@ class MetropolisNativeContracts(unittest.TestCase):
 
     def test_pre_generated_client_source_and_unsafe_world_refused(self):
         source, target, receipt, log, base = self.make_writer()
-        region = source / 'dimensions/better_abyssal_city/abyssal/region/old.mca'
+        region = source / 'dimensions/underwater_city/abyssal/region/old.mca'
         region.parent.mkdir(parents=True)
         region.write_bytes(b'pre-generated')
         with self.assertRaisesRegex(RuntimeError, 'pre-generated'):

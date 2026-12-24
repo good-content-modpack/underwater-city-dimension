@@ -79,7 +79,7 @@ def copy_world(source, target, receipt, source_log, seed, palette, kind):
         raise ValueError('Copy receipt must be bound to its exact fresh target')
     require_owned(source.parents[2]);require_owned(target_root)
     observation = validate(source_log.read_text(errors='replace'), scenario, seed, palette)
-    if kind == 'client' and any(source.glob('dimensions/better_abyssal_city/abyssal/region/*.mca')):
+    if kind == 'client' and any(source.glob('dimensions/underwater_city/abyssal/region/*.mca')):
         raise RuntimeError('Ordinary player loading cannot consume pre-generated metropolis regions')
     lock = source / 'session.lock'
     no_symlinks(lock)

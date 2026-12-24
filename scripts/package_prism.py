@@ -92,11 +92,11 @@ def package(jar, output, build_log):
     body=jar.read_bytes()
     with zipfile.ZipFile(io.BytesIO(body)) as mod:
         assert mod.testzip() is None
-        assert 'com/bettercontent/abyssal/planning/CityPlanner.class' in mod.namelist()
-        generator=mod.read('com/bettercontent/abyssal/AbyssalChunkGenerator.class')
+        assert 'com/goodcontent/underwatercity/planning/CityPlanner.class' in mod.namelist()
+        generator=mod.read('com/goodcontent/underwatercity/AbyssalChunkGenerator.class')
         assert re.search(rb'm_[0-9]+_',generator), 'Missing production SRG references'
         assert b'fillFromNoise' not in generator, 'Development-mapped generator cannot be exported'
-        assert tomllib.loads(mod.read('META-INF/mods.toml').decode())['mods'][0]['modId']=='better_abyssal_city'
+        assert tomllib.loads(mod.read('META-INF/mods.toml').decode())['mods'][0]['modId']=='underwater_city'
     dependencies=prepare('structural')
     entries={'.minecraft/mods/'+jar.name:body}
     for path in dependencies:
@@ -130,7 +130,7 @@ def package(jar, output, build_log):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
-    parser.add_argument('--jar',type=Path,default=ROOT/'build/libs/better-abyssal-city-0.1.0.jar')
+    parser.add_argument('--jar',type=Path,default=ROOT/'build/libs/underwater-city-dimension-0.1.0.jar')
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--build-log',type=Path,default=DEFAULT_LOG)
     args=parser.parse_args()

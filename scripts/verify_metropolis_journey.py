@@ -176,7 +176,7 @@ def validate(root, mode, seed, palette='vanilla_core'):
             or copy.get('palette_profile') != palette or copy.get('generator_version') != 12
             or tree_digest(source) != copy.get('world_sha256')):
         raise ValueError('Fresh closed bootstrap copy provenance differs')
-    if any(source.glob('dimensions/better_abyssal_city/abyssal/region/*.mca')):
+    if any(source.glob('dimensions/underwater_city/abyssal/region/*.mca')):
         raise ValueError('Ordinary journey cannot use pre-generated destination')
     out = root / 'metropolis-journey'
     if {p.name for p in out.iterdir()} != {'plan.json','entry.json','completion.json','server.jsonl','frames.jsonl','chunks.jsonl','goals.jsonl'}:
@@ -187,7 +187,7 @@ def validate(root, mode, seed, palette='vanilla_core'):
             integer(data.get(key))
         if (data.get('schema') != 1 or data.get('mode') != mode or data.get('seed') != seed
                 or data.get('generator_version') != 12 or data.get('palette_profile') != palette
-                or data.get('source_sha256') != ids[0] or data.get('dimension') != 'better_abyssal_city:abyssal'):
+                or data.get('source_sha256') != ids[0] or data.get('dimension') != 'underwater_city:abyssal'):
             raise ValueError('Native source/seed/version/palette/dimension receipt mismatch')
     if (plan.get('initial_loaded_chunks') != 0 or plan.get('initial_teleports') != 1 or plan.get('copy_receipt_sha256') != sha(copy_path)
             or entry.get('initial_teleports') != 1 or entry.get('explicit_full_requests') != 0 or entry.get('forced_chunks') != 0
@@ -305,7 +305,7 @@ def validate(root, mode, seed, palette='vanilla_core'):
         if (logged.get('mode') != mode or logged.get('index') != str(index) or logged.get('id') != actual['id'] or logged.get('kind') != actual['kind']
                 or any(abs(number(float(logged[key]))-actual[key]) > 1e-6 for key in ('x','y','z'))):
             raise ValueError('Native waypoint log/actual server receipt differs')
-    regions = list(target.glob('dimensions/better_abyssal_city/abyssal/region/*.mca'))
+    regions = list(target.glob('dimensions/underwater_city/abyssal/region/*.mca'))
     for region in regions:
         no_symlinks(region)
         if not stat.S_ISREG(region.stat().st_mode) or region.stat().st_nlink != 1:

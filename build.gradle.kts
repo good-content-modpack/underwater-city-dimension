@@ -2,9 +2,9 @@ plugins {
     id("net.minecraftforge.gradle") version "6.0.54"
     java
 }
-group = "com.bettercontent"
+group = "com.goodcontent"
 version = "0.1.0"
-base { archivesName.set("better-abyssal-city") }
+base { archivesName.set("underwater-city-dimension") }
 java { toolchain.languageVersion.set(JavaLanguageVersion.of(17)) }
 // Include the pure core in the development mod source set as well as the distributable jar.
 // Forge's secure mod class loader does not treat an arbitrary project jar as mod code.
@@ -60,7 +60,7 @@ minecraft {
             property("abyssal.paletteProfile", paletteProfile)
             property("abyssal.expectedSeed", fixtureSeed)
             property("abyssal.metropolisScenario", metropolisScenario)
-            mods { create("better_abyssal_city") { source(sourceSets.main.get()) } }
+            mods { create("underwater_city") { source(sourceSets.main.get()) } }
         }
         create("client") {
             if(metropolisJourney!="none") {
@@ -105,7 +105,7 @@ minecraft {
             property("abyssal.emptyFixture", emptyFixture.toString())
             property("forge.enableGameTest", "true")
             property("forge.gameTestServer", "true")
-            property("forge.enabledGameTestNamespaces", "better_abyssal_city,minecraft")
+            property("forge.enabledGameTestNamespaces", "underwater_city,minecraft")
             arg("--nogui")
         }
     }
@@ -181,7 +181,7 @@ val evidenceRetentionContracts by tasks.registering(Exec::class) {
 val authoredPaletteContracts by tasks.registering(JavaExec::class) {
     dependsOn(tasks.testClasses)
     classpath=sourceSets.test.get().runtimeClasspath
-    mainClass.set("com.bettercontent.abyssal.AuthoredPaletteContracts")
+    mainClass.set("com.goodcontent.underwatercity.AuthoredPaletteContracts")
 }
 val metropolisScriptContracts by tasks.registering(Exec::class) {
     commandLine("python3", "-B", "-m", "unittest", "discover", "-s", "scripts", "-p", "test_metropolis_*.py")

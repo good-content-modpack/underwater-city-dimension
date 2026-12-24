@@ -5,5 +5,5 @@ pluginManagement {
         mavenCentral()
     }
 }
-rootProject.name = "better-abyssal-city"
+rootProject.name = "underwater-city-dimension"
 include("planner")

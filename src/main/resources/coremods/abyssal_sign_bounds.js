@@ -41,7 +41,7 @@ function initializeCoreMod() {
                 // Same receiver+arguments/result stack contract. All original branches,
                 // definitions, extensions and callers remain byte-for-byte instructions.
                 method.instructions.set(call, new MethodInsnNode(Opcodes.INVOKESTATIC,
-                    'com/bettercontent/abyssal/MetropolisSignPhysicsBounds', 'shapeForPhysics', wrapperDesc, false));
+                    'com/goodcontent/underwatercity/MetropolisSignPhysicsBounds', 'shapeForPhysics', wrapperDesc, false));
                 return node;
             }
         }
