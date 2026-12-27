@@ -100,7 +100,7 @@ def diagnostics(text, classified=None):
     for number, line in enumerate(lines, 1):
         match = RECORD.fullmatch(line)
         severity = match[3] if match else next((s for s in ('FATAL', 'ERROR', 'WARN') if re.search(r'\b' + s + r'\b', line)), None)
-        if '[ALSOFT]' in line:
+        if '[ALSOFT]' in line and severity not in ('ERROR', 'FATAL'):
             severity = 'ERROR' if '(EE)' in line else 'WARN' if '(WW)' in line else severity
         message = match[5] if match else line
         failure = number not in probes and bool(FAILED_OPERATION.search(message))

@@ -8,32 +8,25 @@ public final class MetropolisPlanner extends CityPlanner {
     public static final int CITY_CACHE_LIMIT=4, EDGE_CACHE_LIMIT=12;
     private final long seed;
     private record Region(int x,int z) {}
-    private final Map<Region,MetropolisBlueprint> cities=new LinkedHashMap<>(8,0.75f,true);
-    private final Map<Region,Map<Long,List<Placement>>> edges=new LinkedHashMap<>(16,0.75f,true);
+    private final RegionPlanCache<Region,MetropolisBlueprint> cities=new RegionPlanCache<>(CITY_CACHE_LIMIT,2);
+    private final RegionPlanCache<Region,Map<Long,List<Placement>>> edges=new RegionPlanCache<>(EDGE_CACHE_LIMIT,1);
     public MetropolisPlanner(long seed) { super(seed);this.seed=seed; }
     @Override public int version() { return GENERATOR_VERSION; }
     private static long key(int x,int z) { return ((long)x<<32)^(z&0xffffffffL); }
-    public synchronized MetropolisBlueprint blueprint(int rx,int rz) {
-        Region region=new Region(rx,rz); MetropolisBlueprint found=cities.get(region);
-        if(found!=null) return found;
-        MetropolisBlueprint made=MetropolisBlueprint.build(new MetropolisLayout(seed).plan(rx,rz,center(rx,rz)));
-        cities.put(region,made);
-        if(cities.size()>CITY_CACHE_LIMIT) cities.remove(cities.keySet().iterator().next());
-        return made;
+    public MetropolisBlueprint blueprint(int rx,int rz) {
+        return cities.get(new Region(rx,rz), region ->
+            MetropolisBlueprint.build(new MetropolisLayout(seed).plan(region.x(),region.z(),center(region.x(),region.z()))));
     }
     @Override public City city(int rx,int rz) { return blueprint(rx,rz).city(); }
-    private synchronized List<Placement> edgeChunk(int rx,int rz,int cx,int cz) {
-        Region region=new Region(rx,rz); Map<Long,List<Placement>> found=edges.get(region);
-        if(found==null) {
+    private List<Placement> edgeChunk(int rx,int rz,int cx,int cz) {
+        return edges.get(new Region(rx,rz), region -> {
             Map<Long,List<Placement>> mutable=new HashMap<>();
-            for(Placement p:transport(rx,rz,true)) for(int z=Math.floorDiv(p.box().z0(),16);z<=Math.floorDiv(p.box().z1()-1,16);z++)
+            for(Placement p:transport(region.x(),region.z(),true)) for(int z=Math.floorDiv(p.box().z0(),16);z<=Math.floorDiv(p.box().z1()-1,16);z++)
                 for(int x=Math.floorDiv(p.box().x0(),16);x<=Math.floorDiv(p.box().x1()-1,16);x++)
                     mutable.computeIfAbsent(key(x,z),k->new ArrayList<>()).add(p);
             Map<Long,List<Placement>> frozen=new HashMap<>();mutable.forEach((k,v)->frozen.put(k,List.copyOf(v)));
-            found=Map.copyOf(frozen);edges.put(region,found);
-            if(edges.size()>EDGE_CACHE_LIMIT) edges.remove(edges.keySet().iterator().next());
-        }
-        return found.getOrDefault(key(cx,cz),List.of());
+            return Map.copyOf(frozen);
+        }).getOrDefault(key(cx,cz),List.of());
     }
     public List<MetropolisBlueprint.WayfindingSign> signs(int chunkX,int chunkZ) {
         int x=Math.multiplyExact(chunkX,16),z=Math.multiplyExact(chunkZ,16),rx=Math.floorDiv(x,REGION),rz=Math.floorDiv(z,REGION);
@@ -46,8 +39,8 @@ public final class MetropolisPlanner extends CityPlanner {
         }
         return List.copyOf(result);
     }
-    public synchronized int cachedCities() { return cities.size(); }
-    public synchronized int cachedEdges() { return edges.size(); }
+    public int cachedCities() { return cities.size(); }
+    public int cachedEdges() { return edges.size(); }
     @Override public ChunkPlan chunk(int chunkX,int chunkZ) {
         int x=Math.multiplyExact(chunkX,16),z=Math.multiplyExact(chunkZ,16),rx=Math.floorDiv(x,REGION),rz=Math.floorDiv(z,REGION);
         List<Placement> result=new ArrayList<>(),rails=new ArrayList<>();

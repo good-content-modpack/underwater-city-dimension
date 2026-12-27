@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
 """Fresh empty saved world + normal native client loading/input, no fixture tickets."""
-import fcntl
 import os
 from pathlib import Path
-import secrets
-import shutil
 import signal
 import socket
 import struct
@@ -12,6 +9,8 @@ import subprocess
 import time
 from review_client import ROOT, BASE, run, close, require_fresh_world, require_absent, client_preflight
 from verify_traversal import verify
+from saved_world import closed_writer, copy_world_tree, tree_digest
+from x11_auth import display_authority
 
 CAPTURES=BASE/'traversal-captures'
 
@@ -37,11 +36,11 @@ def main():
     target=BASE/'client/structural/saves/traversal-world'
     target.parent.mkdir(parents=True,exist_ok=True)
     require_fresh_world(target)
-    fd=os.open(source/'session.lock',os.O_RDWR|os.O_NOFOLLOW)
-    try:
-        fcntl.lockf(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        shutil.copytree(source,target)
-    finally: os.close(fd)
+    with closed_writer(source):
+        before = tree_digest(source)
+        copy_world_tree(source, target)
+        if tree_digest(source) != before or tree_digest(target) != before:
+            raise RuntimeError('Closed writer changed or traversal copy differs; all outputs retained')
     if any(target.glob('dimensions/underwater_city/abyssal/region/*.mca')):
         raise RuntimeError('Ordinary traversal requires no pre-generated Abyssal regions')
     require_absent(CAPTURES)
@@ -51,12 +50,9 @@ def main():
         'renderDistance:8\nsimulationDistance:6\nmaxFps:30\nfullscreen:false\n'
         'onboardAccessibility:false\nshowAutosaveIndicator:false\ntutorialStep:none\npauseOnLostFocus:false\n'
         'soundCategory_music:0.0\n')
-    auth=BASE/'tmp/traversal.xauthority'; auth.parent.mkdir(parents=True,exist_ok=True)
-    auth.touch(mode=0o600,exist_ok=False); os.chmod(auth,0o600)
+    auth=BASE/'tmp/traversal.xauthority'
     display=available_display()
-    subprocess.run(['xauth','-f',str(auth),'add','127.0.0.1:'+str(display),'.',secrets.token_hex(16)],
-                   check=True,timeout=10,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-    with (BASE/'traversal-xvfb.log').open('xb') as output:
+    with display_authority(auth, display), (BASE/'traversal-xvfb.log').open('xb') as output:
         xvfb=subprocess.Popen(['Xvfb',':'+str(display),'-screen','0','1280x720x24',
                               '-nolock','-nolisten','unix','-nolisten','local','-listen','tcp','-auth',str(auth)],
                              stdout=output,stderr=subprocess.STDOUT,start_new_session=True)
@@ -69,7 +65,7 @@ def main():
             run([str(ROOT/'scripts/gradle_isolated.sh'),'runClient','-Pprofile=structural','-PclientTraversal=true'],
                 BASE/'traversal-client.log',4200,env)
         finally:
-            close(xvfb); auth.unlink(missing_ok=True)
+            close(xvfb)
     images=sorted(CAPTURES.glob('*.png'))
     if not images: raise RuntimeError('Native traversal did not capture any real player-eye images')
     for image in images:

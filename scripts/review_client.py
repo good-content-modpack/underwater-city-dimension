@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
 """Fresh native integrated-client capture; never a manual or performance verdict."""
-import fcntl
 import os
 from pathlib import Path
-import secrets
-import shutil
 import signal
 import struct
 import subprocess
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
+from saved_world import closed_writer, copy_world_tree, tree_digest
 from work_paths import work_root
+from x11_auth import display_authority
 BASE = work_root()
 CAPTURES = BASE / 'client-captures'
 
@@ -95,12 +94,11 @@ def main():
     target = BASE / 'client/structural/saves/review-world'
     target.parent.mkdir(parents=True, exist_ok=True)
     require_fresh_world(target)
-    fd = os.open(source / 'session.lock', os.O_RDWR | os.O_NOFOLLOW)
-    try:
-        fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        shutil.copytree(source, target)
-    finally:
-        os.close(fd)
+    with closed_writer(source):
+        before = tree_digest(source)
+        copy_world_tree(source, target)
+        if tree_digest(source) != before or tree_digest(target) != before:
+            raise RuntimeError('Closed writer changed or review copy differs; all outputs retained')
     require_absent(CAPTURES)
     CAPTURES.mkdir()
     # Fixture-only CPU rendering/audio profile. No pointer injection.
@@ -109,14 +107,8 @@ def main():
         'renderDistance:8\nsimulationDistance:6\nmaxFps:30\nfullscreen:false\n'
         'onboardAccessibility:false\nshowAutosaveIndicator:false\ntutorialStep:none\n')
     auth = BASE / 'tmp/review.xauthority'
-    auth.parent.mkdir(parents=True, exist_ok=True)
-    auth.touch(mode=0o600, exist_ok=False)
-    os.chmod(auth, 0o600)
     display = 110
-    subprocess.run(['xauth', '-f', str(auth), 'add', '127.0.0.1:' + str(display),
-                    '.', secrets.token_hex(16)], check=True, timeout=10,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    with (BASE / 'review-xvfb.log').open('xb') as stream:
+    with display_authority(auth, display), (BASE / 'review-xvfb.log').open('xb') as stream:
         # No /tmp locks or UNIX sockets. The temporary TCP display is cookie-authenticated.
         xvfb = subprocess.Popen(['Xvfb', ':' + str(display), '-screen', '0', '1280x720x24',
                                  '-nolock', '-nolisten', 'unix', '-nolisten', 'local',
@@ -134,7 +126,6 @@ def main():
                  '-Pprofile=structural', '-PclientReview=true'], BASE / 'review-client.log', 600, env)
         finally:
             close(xvfb)
-            auth.unlink(missing_ok=True)
     images = sorted(CAPTURES.glob('*.png'))
     if len(images) != 16:
         raise RuntimeError('Native review incomplete: expected sixteen real framebuffers')

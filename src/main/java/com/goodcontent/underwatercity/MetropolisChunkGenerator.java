@@ -48,7 +48,7 @@ public final class MetropolisChunkGenerator extends AbyssalChunkGenerator {
     @Override protected BlockState materialState(CityPlanner.Material material) { return CityPalette.state(material,paletteProfile); }
     @Override protected void finishChunk(ChunkAccess chunk,byte[] raster) {
         int cx=chunk.getPos().x,cz=chunk.getPos().z;
-        var sources=FluidInterfaces.sources(cx,cz,raster,(x,z)->planner().chunk(x,z).rasterize(x,z));
+        var sources=FluidInterfaces.sourcesFromBorders(cx,cz,raster,(x,z,border)->planner().chunk(x,z).rasterizeBorder(x,z,border));
         for(int at=sources.nextSetBit(0);at>=0;at=sources.nextSetBit(at+1)) {
             BlockPos pos=new BlockPos(cx*16+at%16,CityPlanner.MIN_Y+at/256,cz*16+(at/16)%16);
             if(!chunk.getBlockState(pos).getFluidState().isSource())throw new IllegalStateException("Selected vanilla source interface is not a source: "+pos);

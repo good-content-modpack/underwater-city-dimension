@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
 """Fresh v12 runtime commands and explicit provenance-bound closed-world copies."""
-import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
-import stat
 from review_client import ROOT, require_absent, run
-from verify_restart import tree_digest
+from saved_world import closed_writer, copy_world_tree, read_owned_evidence, require_copy_source, tree_digest
 from verify_metropolis import validate
-from work_paths import work_root, no_symlinks, OWNER
+from work_paths import work_root, no_symlinks, require_claimed_runtime as require_owned
 
 PROFILES = ('vanilla_core', 'authored_modded')
 
@@ -42,31 +39,14 @@ def native(root, scenario, seed, palette, seconds=1800):
     return result
 
 
-def require_owned(root):
-    marker = root / '.abyssal-runtime-owner'
-    no_symlinks(marker)
-    if not root.is_absolute() or not root.is_relative_to(Path.home()) or root == Path.home():
-        raise ValueError('v12 copies require an absolute dedicated HOME-owned runtime')
-    if not marker.is_file():
-        raise ValueError('v12 copies require an already claimed owned runtime root: ' + str(root))
-    info = marker.stat()
-    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1 or marker.read_text() != OWNER:
-        raise ValueError('Unsafe v12 runtime ownership marker: ' + str(marker))
-
-
 def copy_world(source, target, receipt, source_log, seed, palette, kind):
     """Copy a just-closed verified writer; no player/historical save inference."""
     if kind not in ('client', 'restart'):
         raise ValueError('Unknown explicit v12 copy kind')
     require_absent(target, receipt)
-    no_symlinks(source);no_symlinks(target);no_symlinks(receipt);no_symlinks(source_log)
-    if source.name != 'world' or source.parent.name != 'structural' or source.parent.parent.name != 'gametest':
-        raise ValueError('Only this fresh GameTest writer world may be copied')
-    if source.is_relative_to(target) or target.is_relative_to(source):
-        raise ValueError('Source and copied world paths must not overlap')
+    no_symlinks(receipt)
     scenario = 'bootstrap' if kind == 'client' else 'restart-write'
-    if source_log != source.parents[2] / ('metropolis-' + scenario + '.log'):
-        raise ValueError('Copy must consume this writer runtime\'s exact native scenario log')
+    require_copy_source(source, target, source_log, scenario)
     if kind == 'client':
         if target.name != 'metropolis-review-world' or target.parent.name != 'saves' or target.parents[1].name != 'structural' or target.parents[2].name != 'client':
             raise ValueError('Unexpected v12 client copy destination')
@@ -78,31 +58,26 @@ def copy_world(source, target, receipt, source_log, seed, palette, kind):
     if receipt != dest / 'metropolis-copy.json':
         raise ValueError('Copy receipt must be bound to its exact fresh target')
     require_owned(source.parents[2]);require_owned(target_root)
-    observation = validate(source_log.read_text(errors='replace'), scenario, seed, palette)
-    if kind == 'client' and any(source.glob('dimensions/underwater_city/abyssal/region/*.mca')):
-        raise RuntimeError('Ordinary player loading cannot consume pre-generated metropolis regions')
-    lock = source / 'session.lock'
-    no_symlinks(lock)
-    fd = os.open(lock, os.O_RDWR | os.O_NOFOLLOW)
-    try:
-        fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with closed_writer(source):
+        log_bytes = read_owned_evidence(source_log)
+        observation = validate(log_bytes.decode('utf8', errors='replace'), scenario, seed, palette)
+        if kind == 'client' and any(source.glob('dimensions/underwater_city/abyssal/region/*.mca')):
+            raise RuntimeError('Ordinary player loading cannot consume pre-generated metropolis regions')
         before = tree_digest(source)
-        source_log_hash = sha(source_log)
+        source_log_hash = hashlib.sha256(log_bytes).hexdigest()
         marker = source.parent / 'metropolis-restart.dat' if kind == 'restart' else None
         if marker is not None:
-            no_symlinks(marker)
-            if not marker.is_file() or marker.stat().st_nlink != 1:
-                raise RuntimeError('Unsafe/missing actual v12 writer marker')
-            marker_data = marker.read_bytes()
+            marker_data = read_owned_evidence(marker)
             require_absent(target.parent / marker.name)
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(source, target)
+        copy_world_tree(source, target)
         if marker is not None:
             with (target.parent / marker.name).open('xb') as stream:
                 stream.write(marker_data)
-        if tree_digest(source) != before or tree_digest(target) != before or sha(source_log) != source_log_hash:
+        if (tree_digest(source) != before or tree_digest(target) != before
+                or hashlib.sha256(read_owned_evidence(source_log)).hexdigest() != source_log_hash):
             raise RuntimeError('Closed writer changed or explicit v12 copy differs; all outputs retained')
-        if marker is not None and marker.read_bytes() != marker_data:
+        if marker is not None and read_owned_evidence(marker) != marker_data:
             raise RuntimeError('Fresh writer marker changed during copy')
         data = {'schema': 1, 'kind': kind, 'mode': 'explicit-fresh-writer-copy-not-same-path',
                 'source_world': str(source), 'target_world': str(target), 'source_log': str(source_log),
@@ -114,8 +89,6 @@ def copy_world(source, target, receipt, source_log, seed, palette, kind):
         receipt.parent.mkdir(parents=True, exist_ok=True)
         write_json(receipt, data)
         return data
-    finally:
-        os.close(fd)
 
 
 def validate_prepared_copy(base, profile, seed, kind, expected_palette=None):
@@ -129,7 +102,7 @@ def validate_prepared_copy(base, profile, seed, kind, expected_palette=None):
     no_symlinks(receipt);no_symlinks(target)
     if not receipt.is_file() or receipt.stat().st_nlink != 1:
         raise RuntimeError('Missing/unsafe explicit fresh-world copy receipt')
-    data = json.loads(receipt.read_text())
+    data = json.loads(read_owned_evidence(receipt))
     if expected_palette is not None and data.get('palette_profile') != expected_palette:
         raise RuntimeError('Prepared v12 copy palette differs from requested palette profile')
     if kind == 'client' and (not (dest / 'saves').is_dir() or {path.name for path in (dest / 'saves').iterdir()} != {'metropolis-review-world'}):
@@ -138,28 +111,25 @@ def validate_prepared_copy(base, profile, seed, kind, expected_palette=None):
             or data.get('generator_version') != 12 or data.get('target_world') != str(target)
             or data.get('mode') != 'explicit-fresh-writer-copy-not-same-path'):
         raise RuntimeError('v12 copy provenance path/seed/version/scope mismatch')
-    if tree_digest(target) != data['world_sha256']:
-        raise RuntimeError('Prepared v12 copy changed before native startup')
     source = Path(data['source_world']);source_log = Path(data['source_log'])
-    no_symlinks(source);no_symlinks(source_log)
-    if source.name != 'world' or source.parent.name != profile or source.parents[1].name != 'gametest':
-        raise ValueError('Copied source is not a declared fresh GameTest writer')
-    require_owned(source.parents[2])
-    if not source.is_relative_to(Path.home()) or not source_log.is_relative_to(Path.home()):
-        raise ValueError('Fresh writer provenance must stay beneath HOME')
-    if tree_digest(source) != data['world_sha256'] or sha(source_log) != data['source_log_sha256']:
-        raise RuntimeError('Original closed v12 writer evidence changed')
     expected = 'bootstrap' if kind == 'client' else 'restart-write'
-    native_observation = validate(source_log.read_text(errors='replace'), expected, seed, data['palette_profile'])
-    if native_observation['source_sha256'] != data['source_sha256']:
-        raise RuntimeError('Fresh writer candidate identity differs')
-    if kind == 'restart':
-        if data.get('marker_file') != 'metropolis-restart.dat':
-            raise ValueError('Unexpected copied restart marker name')
-        for marker in (source.parent / 'metropolis-restart.dat', dest / 'metropolis-restart.dat'):
-            no_symlinks(marker)
-            if sha(marker) != data['marker_sha256']:
-                raise RuntimeError('Copied/original v12 restart marker changed')
+    require_copy_source(source, target, source_log, expected)
+    require_owned(source.parents[2])
+    if os.path.lexists(target / 'session.lock') or tree_digest(target) != data['world_sha256']:
+        raise RuntimeError('Prepared v12 copy was already opened or changed before native startup')
+    with closed_writer(source):
+        log_bytes = read_owned_evidence(source_log)
+        if tree_digest(source) != data['world_sha256'] or hashlib.sha256(log_bytes).hexdigest() != data['source_log_sha256']:
+            raise RuntimeError('Original closed v12 writer evidence changed')
+        native_observation = validate(log_bytes.decode('utf8', errors='replace'), expected, seed, data['palette_profile'])
+        if native_observation['source_sha256'] != data['source_sha256']:
+            raise RuntimeError('Fresh writer candidate identity differs')
+        if kind == 'restart':
+            if data.get('marker_file') != 'metropolis-restart.dat':
+                raise ValueError('Unexpected copied restart marker name')
+            for marker in (source.parent / 'metropolis-restart.dat', dest / 'metropolis-restart.dat'):
+                if hashlib.sha256(read_owned_evidence(marker)).hexdigest() != data['marker_sha256']:
+                    raise RuntimeError('Copied/original v12 restart marker changed')
     return data
 
 

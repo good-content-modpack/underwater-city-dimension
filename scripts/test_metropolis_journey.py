@@ -31,7 +31,8 @@ def boot_log():
             f'ABYSSAL_METROPOLIS_PALETTE profile={PALETTE} version=12 seed={SEED} verified=true\n'
             f'ABYSSAL_METROPOLIS scenario=bootstrap version=12 seed={SEED} loaded_chunks=0 forced_chunks=0 explicit_full_requests=0 dimension=underwater_city:abyssal\n'
             'ABYSSAL_NATIVE_TEST id=metropolisgametests.metropolisgenerationcontract result=PASS required=true\n'
-            'All 1 required tests passed :)\nBUILD SUCCESSFUL\n')
+            'All 1 required tests passed :)\nBUILD SUCCESSFUL\n'
+            f'ABYSSAL_WRAPPER_COMPLETE source_sha256={SOURCE}\n')
 
 
 def fixture(mode='walk'):

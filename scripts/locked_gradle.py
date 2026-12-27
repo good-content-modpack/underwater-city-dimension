@@ -8,7 +8,7 @@ from pathlib import Path
 import stat
 import subprocess
 import sys
-from work_paths import ROOT, work_root, no_symlinks
+from work_paths import ROOT, work_root, no_symlinks, require_owned_directory
 
 
 def source_identity(root, output_root):
@@ -51,24 +51,53 @@ def lock_plan(root, output_root, shared, actual_cache):
     if shared == 'true':
         # Genuine shared mutable Forge cache: retain interoperability with all
         # remaining Java FileChannel/POSIX record-lock users during migration.
-        plan.append((root.parents[1] / '.worklane/forge-cache.lock', True))
+        plan.append((Path.home() / '.worklane/forge-cache.lock', True))
     return plan
 
 
+def require_cache_args(args, environment):
+    # The wrapper processes CLI and Java options as well as GRADLE_USER_HOME.
+    for arg in args:
+        if (arg.startswith('-g') or arg == '--gradle-user-home' or arg.startswith('--gradle-user-home=')
+                or 'gradle.user.home' in arg):
+            raise ValueError('Gradle user-home overrides are not allowed; use the selected isolation mode')
+    for name in ('JAVA_OPTS', 'GRADLE_OPTS', 'JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS'):
+        if 'gradle.user.home' in environment.get(name, ''):
+            raise ValueError(f'Gradle user-home override in {name}; use the selected isolation mode')
+
+
 def main(args):
-    output_root = work_root()
-    plan = lock_plan(ROOT, output_root, os.environ.get('ABYSSAL_SHARED_GRADLE_CACHE', 'false'),
-                     os.environ.get('GRADLE_USER_HOME'))
+    require_cache_args(args, os.environ)
+    shared = os.environ.get('ABYSSAL_SHARED_GRADLE_CACHE', 'false')
+    if shared not in ('true', 'false'):
+        raise ValueError('ABYSSAL_SHARED_GRADLE_CACHE must be true or false')
     with ExitStack() as stack:
-        for path, record in plan:
-            print('Waiting for ' + ('shared Forge cache record lock' if record else 'project output flock'), flush=True)
+        print('Waiting for project output flock', flush=True)
+        stack.enter_context(locked(ROOT / '.gradle/abyssal-build.lock'))
+        # The previous owner may still be writing/removing files before this point.
+        output_root = work_root()
+        cache = Path.home() / '.gradle' if shared == 'true' else output_root / 'gradle-home'
+        plan = lock_plan(ROOT, output_root, shared, os.environ.get('GRADLE_USER_HOME', str(cache)))
+        for path, record in plan[1:]:
+            print('Waiting for shared Forge cache record lock', flush=True)
             stack.enter_context(locked(path, record=record))
+        tmpdir = output_root / 'tmp'
+        for path in (cache, tmpdir):
+            no_symlinks(path)
+            path.mkdir(mode=0o700, exist_ok=True)
+            require_owned_directory(path)
+        env = dict(os.environ, ABYSSAL_WORK_ROOT=str(output_root), GRADLE_USER_HOME=str(cache), TMPDIR=str(tmpdir))
+        for name in ('JAVA_OPTS', 'JAVA_TOOL_OPTIONS'):
+            env[name] = env.get(name, '') + ' -Djava.io.tmpdir=' + str(tmpdir)
         before = source_identity(ROOT, output_root)
         print(f'Prototype source input SHA-256: {before}', flush=True)
-        result = subprocess.call([str(ROOT / 'gradlew'), '--no-daemon', '--max-workers=2', *args], cwd=ROOT)
-        if '--write-verification-metadata' not in args and source_identity(ROOT, output_root) != before:
-            print('FAIL: authored inputs changed during verification; result is not acceptance', file=sys.stderr)
-            result = 1
+        result = subprocess.call([str(ROOT / 'gradlew'), '--no-daemon', '--max-workers=2', *args], cwd=ROOT, env=env)
+        if '--write-verification-metadata' not in args:
+            if source_identity(ROOT, output_root) != before:
+                print('FAIL: authored inputs changed during verification; result is not acceptance', file=sys.stderr)
+                result = 1
+            if result == 0:
+                print(f'ABYSSAL_WRAPPER_COMPLETE source_sha256={before}', flush=True)
         return result
 
 

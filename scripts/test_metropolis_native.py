@@ -29,12 +29,14 @@ def fixture_log(scenario='bootstrap', seed=7182, palette='vanilla_core'):
             f'ABYSSAL_METROPOLIS_PALETTE profile={palette} version=12 seed={seed} verified=true\n'
             f'ABYSSAL_METROPOLIS scenario={scenario} version=12 seed={seed} {fields[scenario]} dimension=underwater_city:abyssal\n'
             f'ABYSSAL_NATIVE_TEST id={TEST_ID} result=PASS required=true native_id=metropolisgenerationcontract\n'
-            'All 1 required tests passed :)\nBUILD SUCCESSFUL\n')
+            'All 1 required tests passed :)\nBUILD SUCCESSFUL\n'
+            'ABYSSAL_WRAPPER_COMPLETE source_sha256=' + 'a' * 64 + '\n')
 
 
 def raw_native_log(scenario='bootstrap', seed=7182, palette='vanilla_core'):
     return ''.join(line for line in fixture_log(scenario, seed, palette).splitlines(keepends=True)
-                   if not line.startswith('Prototype source input SHA-256:') and line.strip() != 'BUILD SUCCESSFUL')
+                   if not line.startswith(('Prototype source input SHA-256:', 'ABYSSAL_WRAPPER_COMPLETE '))
+                   and line.strip() != 'BUILD SUCCESSFUL')
 
 
 def fixture():

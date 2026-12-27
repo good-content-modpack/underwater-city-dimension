@@ -30,19 +30,37 @@ public class CityPlanner {
             placements = List.copyOf(placements); buildings = List.copyOf(buildings); connections = List.copyOf(connections);
         }
     }
+    public enum ChunkBorder {
+        WEST(-1,0), EAST(1,0), NORTH(0,-1), SOUTH(0,1);
+        final int dx,dz;
+        ChunkBorder(int dx,int dz) { this.dx=dx;this.dz=dz; }
+        int x(int t) { return dx == 0 ? t : dx < 0 ? 0 : 15; }
+        int z(int t) { return dz == 0 ? t : dz < 0 ? 0 : 15; }
+        ChunkBorder opposite() { return switch(this) {case WEST -> EAST;case EAST -> WEST;case NORTH -> SOUTH;case SOUTH -> NORTH;}; }
+    }
     public record ChunkPlan(List<Placement> placements) {
         public ChunkPlan { placements = List.copyOf(placements); }
         /** Palette buffer for exactly one chunk; later placements override earlier ones. */
         public byte[] rasterize(int chunkX, int chunkZ) {
-            int x0 = Math.multiplyExact(chunkX, 16), z0 = Math.multiplyExact(chunkZ, 16);
-            byte[] data = new byte[16 * 16 * (MAX_Y - MIN_Y)];
+            return rasterizeWindow(Math.multiplyExact(chunkX,16),Math.multiplyExact(chunkZ,16),16,16);
+        }
+        /** Same placement stream and unplanned background, compacted to one horizontal edge. */
+        public byte[] rasterizeBorder(int chunkX,int chunkZ,ChunkBorder border) {
+            return rasterizeWindow(Math.multiplyExact(chunkX,16)+border.x(0),Math.multiplyExact(chunkZ,16)+border.z(0),
+                border.dx == 0 ? 16 : 1,border.dz == 0 ? 16 : 1);
+        }
+        private byte[] rasterizeWindow(int x0,int z0,int width,int depth) {
+            byte[] data = new byte[width * depth * (MAX_Y - MIN_Y)];
             Arrays.fill(data, (byte) -1);
             for (Placement p : placements) {
                 Box b = p.box;
+                int lowX=Math.max(x0,b.x0),highX=Math.min(x0+width,b.x1);
+                int lowZ=Math.max(z0,b.z0),highZ=Math.min(z0+depth,b.z1);
+                if(lowX>=highX||lowZ>=highZ)continue;
                 for (int y = b.y0; y < b.y1; y++)
-                    for (int z = Math.max(z0,b.z0); z < Math.min(z0+16,b.z1); z++)
-                        for (int x = Math.max(x0,b.x0); x < Math.min(x0+16,b.x1); x++)
-                            data[index(x-x0,y,z-z0)] = (byte) p.material.ordinal();
+                    for (int z = lowZ; z < highZ; z++)
+                        for (int x = lowX; x < highX; x++)
+                            data[((y-MIN_Y)*depth+z-z0)*width+x-x0] = (byte) p.material.ordinal();
             }
             return data;
         }

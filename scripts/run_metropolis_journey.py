@@ -3,7 +3,6 @@
 import argparse
 import os
 from pathlib import Path
-import secrets
 import signal
 import subprocess
 import time
@@ -11,6 +10,7 @@ from metropolis_runtime import PROFILES, fresh_root, native, copy_world, write_j
 from review_client import ROOT, require_absent, run, close
 from traverse_client import available_display
 from verify_metropolis_journey import validate
+from x11_auth import display_authority
 
 
 def arguments(mode, seed, palette, seconds):
@@ -38,12 +38,9 @@ def execute(mode, seed, palette, seconds):
                      'pauseOnLostFocus:false\nsoundCategory_music:0.0\n')
     from prepare_client_native import prepare
     libraries = prepare()
-    auth = root / 'tmp/metropolis-journey.xauthority';auth.parent.mkdir(parents=True, exist_ok=True)
-    auth.touch(mode=0o600, exist_ok=False)
+    auth = root / 'tmp/metropolis-journey.xauthority'
     display = available_display()
-    try:
-        subprocess.run(['xauth', '-f', str(auth), 'add', '127.0.0.1:' + str(display), '.', secrets.token_hex(16)],
-                       check=True, timeout=10, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    with display_authority(auth, display):
         with (root / 'metropolis-journey-xvfb.log').open('xb') as log:
             xvfb = subprocess.Popen(['Xvfb', ':' + str(display), '-screen', '0', '1280x720x24', '-nolock',
                                      '-nolisten', 'unix', '-nolisten', 'local', '-listen', 'tcp', '-auth', str(auth)],
@@ -61,9 +58,6 @@ def execute(mode, seed, palette, seconds):
                 run(command, root / 'metropolis-journey-client.log', seconds, env)
             finally:
                 close(xvfb)
-    finally:
-        # Ephemeral X credential only; no world/log/receipt/partial failure is deleted.
-        auth.unlink(missing_ok=True)
     result = validate(root, mode, seed, palette)
     write_json(root / 'metropolis-journey-result.json', result)
     print('PASS observed native ordinary SURVIVAL ' + mode + ' journey; NOT visual/human/full-gameplay acceptance: ' + str(root))

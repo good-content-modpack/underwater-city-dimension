@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """Fresh two-process saved-edit acceptance, isolated from all main-pack inputs."""
 import hashlib
-import fcntl
 import json
-import shutil
 import stat
 import uuid
 import os
@@ -16,30 +14,9 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 from work_paths import work_root, no_symlinks
 from review_client import require_absent
+from saved_world import closed_writer, copy_world_tree, tree_digest
 OUT = work_root()
 MARKER = OUT / 'gametest/structural/restart-marker.dat'
-
-
-def tree_digest(world):
-    """Identity of persisted regular files and directories, never followed links."""
-    no_symlinks(world)
-    if not world.is_dir():
-        raise RuntimeError('Fresh writer world is missing')
-    digest = hashlib.sha256()
-    for path in sorted(world.rglob('*')):
-        no_symlinks(path)
-        info = path.stat()
-        if info.st_uid != os.getuid() or (not path.is_dir() and (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1)):
-            raise RuntimeError(f'Unsafe persisted writer file: {path}')
-        name = path.relative_to(world).as_posix().encode()
-        digest.update(('D' if path.is_dir() else 'F').encode() + len(name).to_bytes(8, 'big') + name)
-        if path.is_file():
-            digest.update(info.st_size.to_bytes(8, 'big'))
-        if path.is_file():
-            with path.open('rb') as stream:
-                for block in iter(lambda: stream.read(1024 * 1024), b''):
-                    digest.update(block)
-    return digest.hexdigest()
 
 
 def copy_writer(reader_root):
@@ -50,16 +27,13 @@ def copy_writer(reader_root):
     info = MARKER.stat()
     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.getuid():
         raise RuntimeError('Unsafe fresh writer marker')
-    no_symlinks(world / 'session.lock')
-    fd = os.open(world / 'session.lock', os.O_RDWR | os.O_NOFOLLOW)
-    try:
-        fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with closed_writer(world):
         before = tree_digest(world)
         marker = MARKER.read_bytes()
         root = work_root(str(reader_root))
         dest = root / 'gametest/structural'
         dest.mkdir(parents=True)
-        shutil.copytree(world, dest / 'world')
+        copy_world_tree(world, dest / 'world')
         with (dest / 'restart-marker.dat').open('xb') as stream:
             stream.write(marker)
         if tree_digest(world) != before or tree_digest(dest / 'world') != before or MARKER.read_bytes() != marker:
@@ -74,8 +48,6 @@ def copy_writer(reader_root):
             json.dump(provenance, stream, indent=2)
         print('Explicit fresh-writer restart copy: ' + str(root), flush=True)
         return root, provenance
-    finally:
-        os.close(fd)
 
 
 def run(phase, work=None):

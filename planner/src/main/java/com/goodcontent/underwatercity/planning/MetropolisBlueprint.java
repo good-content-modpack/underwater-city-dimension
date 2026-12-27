@@ -1,6 +1,7 @@
 package com.goodcontent.underwatercity.planning;
 
 import java.util.*;
+import java.util.function.IntPredicate;
 import static com.goodcontent.underwatercity.planning.CityPlanner.*;
 import static com.goodcontent.underwatercity.planning.MetropolisLayout.*;
 
@@ -19,6 +20,22 @@ public final class MetropolisBlueprint {
     }
     public record ChunkColumn(int x,int z) {}
     private record Staged(Phase phase, Placement placement) {}
+    @FunctionalInterface interface RunSink { void accept(int start, int end); }
+
+    /** Coalesce signed columns into ordered half-open ranges; no world coordinate is a sentinel. */
+    static void columnRuns(int min, int max, IntPredicate includes, RunSink sink) {
+        int start=min;
+        boolean open=false;
+        for (int x=min;x<max;x++) {
+            if (includes.test(x)) {
+                if (!open) { start=x;open=true; }
+            } else if (open) {
+                sink.accept(start,x);
+                open=false;
+            }
+        }
+        if (open) sink.accept(start,max);
+    }
     /** Original panel bounds retained for architectural-delta audits, never placed. */
     private final List<Placement> roofPanelSources,stairClearanceSources,stanchionPanelSources,colonnadePanelSources,shedPanelSources;
     /** Exact original general hollow AIR, retained before gallery-floor colonnade authoring. */
@@ -477,16 +494,12 @@ public final class MetropolisBlueprint {
                 if(axes!=null) for(int z=c.z0();z<c.z1();z++) for(int x=c.x0();x<c.x1();x++) if(axes.contains(key(x,z))) intersects=true;
                 if(!intersects) {panels.add(s);continue;}
                 roofPanelSources.add(p);
+                Set<Long> panelCuts=axes;
                 for(int z=c.z0();z<c.z1();z++) {
-                    int start=-1;
-                    for(int x=c.x0();x<=c.x1();x++) {
-                        boolean keep=x<c.x1()&&!axes.contains(key(x,z));
-                        if(keep&&start<0) start=x;
-                        if(!keep&&start>=0) {
-                            panels.add(new Staged(s.phase(),new Placement(p.id()+"/panel/"+start+"/"+z,new Box(start,c.y0(),z,x,c.y1(),z+1),p.material())));
-                            start=-1;
-                        }
-                    }
+                    int row=z;
+                    columnRuns(c.x0(),c.x1(),x -> !panelCuts.contains(key(x,row)),(start,end) ->
+                        panels.add(new Staged(s.phase(),new Placement(p.id()+"/panel/"+start+"/"+row,
+                            new Box(start,c.y0(),row,end,c.y1(),row+1),p.material()))));
                 }
             }
             staged.clear();staged.addAll(panels);
@@ -497,28 +510,18 @@ public final class MetropolisBlueprint {
             // which the original full-height infill had already overwritten below.
             // Remove only those obsolete single-level fragments, never real posts.
             for(Placement wall:baseline.placements()) if(wall.id().contains("/suite-wall/")) {
-                Box b=wall.box();int gap=b.y1(),z=b.z0(),start=-1;
-                for(int x=b.x0();x<=b.x1();x++) {
-                    boolean carve=false;
-                    if(x<b.x1()) {
-                        Placement prior=winning(baseline,x,gap,z);
-                        if(prior!=null&&prior.material()!=Material.AIR) {
-                            boolean grounded=prior.material()==Material.FRAME;
-                            for(int y=-48;y<=gap&&grounded;y++) if(baseline.materialAt(x,y,z).orElse(null)!=Material.FRAME) grounded=false;
-                            if(!grounded) {
-                                if(prior.material()!=Material.FRAME||!prior.id().contains("/frontage/")||!prior.id().contains("/rib/")
-                                    ||baseline.placements().indexOf(prior)>=baseline.placements().indexOf(wall))
-                                    throw new IllegalStateException("Unexpected nonbearing partition service-gap obstruction: "+prior);
-                                carve=true;
-                            }
-                        }
-                    }
-                    if(carve&&start<0) start=x;
-                    if(!carve&&start>=0) {
-                        box(Phase.APERTURE,wall.id()+"/partition-service-gap/"+start,start,gap,z,x-start,1,1,Material.AIR);
-                        start=-1;
-                    }
-                }
+                Box b=wall.box();int gap=b.y1(),z=b.z0();
+                columnRuns(b.x0(),b.x1(),x -> {
+                    Placement prior=winning(baseline,x,gap,z);
+                    if(prior==null||prior.material()==Material.AIR) return false;
+                    boolean grounded=prior.material()==Material.FRAME;
+                    for(int y=-48;y<=gap&&grounded;y++) if(baseline.materialAt(x,y,z).orElse(null)!=Material.FRAME) grounded=false;
+                    if(grounded) return false;
+                    if(prior.material()!=Material.FRAME||!prior.id().contains("/frontage/")||!prior.id().contains("/rib/")
+                        ||baseline.placements().indexOf(prior)>=baseline.placements().indexOf(wall))
+                        throw new IllegalStateException("Unexpected nonbearing partition service-gap obstruction: "+prior);
+                    return true;
+                },(start,end) -> box(Phase.APERTURE,wall.id()+"/partition-service-gap/"+start,start,gap,z,end-start,1,1,Material.AIR));
             }
         }
         private List<Placement> monitorStanchions(MetropolisBlueprint baseline) { return monitorBearings(baseline,false); }

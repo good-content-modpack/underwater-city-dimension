@@ -2,7 +2,6 @@
 """One fresh, isolated bounded v12 capture run; coordinate actual conflicts, no pointer input."""
 import argparse
 import os
-import secrets
 import signal
 import subprocess
 import time
@@ -11,6 +10,7 @@ from metropolis_runtime import PROFILES, fresh_root, native, copy_world, write_j
 from review_client import ROOT, require_absent, run, close
 from traverse_client import available_display
 from verify_metropolis_captures import validate
+from x11_auth import display_authority
 
 
 def execute(seed, palette, seconds):
@@ -32,12 +32,8 @@ def execute(seed, palette, seconds):
     from prepare_client_native import prepare
     libraries = prepare()
     auth = root / 'tmp/metropolis.xauthority'
-    auth.parent.mkdir(parents=True, exist_ok=True)
-    auth.touch(mode=0o600, exist_ok=False)
     display = available_display()
-    subprocess.run(['xauth', '-f', str(auth), 'add', '127.0.0.1:' + str(display), '.', secrets.token_hex(16)],
-                   check=True, timeout=10, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    try:
+    with display_authority(auth, display):
         with (root / 'metropolis-xvfb.log').open('xb') as output:
             xvfb = subprocess.Popen(['Xvfb', ':' + str(display), '-screen', '0', '1280x720x24',
                                      '-nolock', '-nolisten', 'unix', '-nolisten', 'local', '-listen', 'tcp', '-auth', str(auth)],
@@ -55,9 +51,6 @@ def execute(seed, palette, seconds):
                 run(command, root / 'metropolis-client.log', seconds, env)
             finally:
                 close(xvfb)
-    finally:
-        # Credential cookie only. All worlds, marker, log and capture evidence stays.
-        auth.unlink(missing_ok=True)
     result = validate(root, seed, palette)
     write_json(root / 'metropolis-review-result.json', result)
     print('PASS real v12 framebuffer inventory/ordinary-player-loading observations; NOT traversal, visual or human acceptance: ' + str(root))

@@ -6,13 +6,25 @@ import static com.goodcontent.underwatercity.planning.CityPlanner.*;
 /** Candidate-only vanilla fluid postprocessing selection; no fluid simulation or native chunk reads. */
 public final class FluidInterfaces {
     @FunctionalInterface public interface Lookup { byte[] raster(int chunkX,int chunkZ); }
+    @FunctionalInterface public interface BorderLookup { byte[] raster(int chunkX,int chunkZ,ChunkBorder border); }
     private static final int HEIGHT=MAX_Y-MIN_Y;
     private FluidInterfaces() {}
     private static boolean water(byte material,int y) {
         return material==Material.SEA_WATER.ordinal()||(material<0&&y>OCEAN_FLOOR&&y<SEA);
     }
     private static boolean authoredDry(byte material) { return material>=0&&material!=Material.SEA_WATER.ordinal(); }
+    // Reference path for full-raster planner contracts.
     public static BitSet sources(int cx,int cz,byte[] self,Lookup lookup) {
+        return sourcesFromBorders(cx,cz,self,(x,z,border) -> {
+            byte[] full=lookup.raster(x,z);
+            if(full.length!=256*HEIGHT)throw new IllegalArgumentException("Neighbor raster height mismatch");
+            byte[] compact=new byte[16*HEIGHT];
+            for(int y=MIN_Y;y<MAX_Y;y++)for(int t=0;t<16;t++)
+                compact[(y-MIN_Y)*16+t]=full[index(border.x(t),y,border.z(t))];
+            return compact;
+        });
+    }
+    public static BitSet sourcesFromBorders(int cx,int cz,byte[] self,BorderLookup lookup) {
         if(self.length!=256*HEIGHT)throw new IllegalArgumentException("Full column raster required");
         BitSet result=new BitSet(self.length);
         for(int at=0;at<self.length;at++) {
@@ -27,15 +39,12 @@ public final class FluidInterfaces {
             if(y<MAX_Y-1&&water(self[at+256],y+1))result.set(at+256);
         }
         // The water side owns each mark, even when every cell in that chunk is ordinary ocean.
-        int[][] sides={{-1,0},{1,0},{0,-1},{0,1}};
-        for(int side=0;side<4;side++) {
-            byte[] neighbor=lookup.raster(cx+sides[side][0],cz+sides[side][1]);
-            if(neighbor.length!=self.length)throw new IllegalArgumentException("Neighbor raster height mismatch");
+        for(ChunkBorder border:ChunkBorder.values()) {
+            byte[] neighbor=lookup.raster(cx+border.dx,cz+border.dz,border.opposite());
+            if(neighbor.length!=16*HEIGHT)throw new IllegalArgumentException("Neighbor border height mismatch");
             for(int y=MIN_Y;y<MAX_Y;y++)for(int t=0;t<16;t++) {
-                int own,other;
-                if(side<2) {own=index(side==0?0:15,y,t);other=index(side==0?15:0,y,t);}
-                else {own=index(t,y,side==2?0:15);other=index(t,y,side==2?15:0);}
-                if(water(self[own],y)&&authoredDry(neighbor[other]))result.set(own);
+                int own=index(border.x(t),y,border.z(t));
+                if(water(self[own],y)&&authoredDry(neighbor[(y-MIN_Y)*16+t]))result.set(own);
             }
         }
         return result;

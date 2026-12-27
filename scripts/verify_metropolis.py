@@ -101,7 +101,10 @@ def validate(text, scenario, seed, palette='vanilla_core'):
     identities = IDENTITY.findall(text)
     if len(identities) != 1:
         raise ValueError('Missing/ambiguous authored source identity')
-    if text.count('BUILD SUCCESSFUL') != 1 or 'BUILD FAILED' in text or 'FAIL: authored inputs changed' in text:
+    completion = f'ABYSSAL_WRAPPER_COMPLETE source_sha256={identities[0]}'
+    lines = text.rstrip().splitlines()
+    if (text.count('BUILD SUCCESSFUL') != 1 or 'BUILD FAILED' in text or 'FAIL: authored inputs changed' in text
+            or lines[-1] != completion or sum(line.startswith('ABYSSAL_WRAPPER_COMPLETE ') for line in lines) != 1):
         raise ValueError('v12 run did not finish with unchanged successful candidate')
     result = validate_native_witness(text, scenario, seed, palette)
     return dict(result, source_sha256=identities[0], wrapper_acceptance=True)
