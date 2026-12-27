@@ -295,6 +295,15 @@ public final class MetropolisBlueprint {
             for(Point shaft:layout.verticalShafts()) { transitHub(shaft); tower(shaft); }
             // Resolve all existing phases first: neither a later opening nor furnishing may
             // silently invalidate the finite load grid. This is geometry, not stronger physics.
+            var union = new MetropolisBlueprint(layout,staged,pieces,rooms,signs,roofPanelSources);
+            // An overlapping hall can carve away the corridor ceiling. Do not leave
+            // a suspended lamp in its open air or add a post through the walkway.
+            staged.removeIf(s -> {
+                Placement p = s.placement();
+                if (p.material() != Material.LIGHT || !p.id().contains("/light/")) return false;
+                Box b = p.box();
+                return union.materialAt(b.x0(), b.y1(), b.z0()).orElse(null) == Material.AIR;
+            });
             continuousPiers(new MetropolisBlueprint(layout,staged,pieces,rooms,signs,roofPanelSources));
             crownBearings(new MetropolisBlueprint(layout,staged,pieces,rooms,signs,roofPanelSources));
             roofLoadPosts(new MetropolisBlueprint(layout,staged,pieces,rooms,signs,roofPanelSources));
@@ -949,6 +958,13 @@ public final class MetropolisBlueprint {
                 int partitionHeight=p.floorHeight()-3;
                 for(int side:new int[]{-1,1}) {
                     int z=midZ+side*3;
+                    // Brace the long partition bay from inside the suite, clear of
+                    // the central aisle, landing and the two three-wide doors.
+                    if(f==0 && side==1) {
+                        int post=b.x0()+21;
+                        column(id+"/partition-foot",post,y,z+1);
+                        box(Phase.INTERIOR,id+"/partition-post",post,y,z+1,1,p.floors()*p.floorHeight(),1,Material.FRAME);
+                    }
                     box(Phase.INTERIOR,id+"/suite-wall/"+side,b.x0()+1,y+1,z,b.x1()-b.x0()-2,partitionHeight,1,Material.PALE_INFILL);
                     for(int x:new int[]{b.x0()+4,b.x1()-7}) box(Phase.APERTURE,id+"/suite-door/"+side+"/"+x,x,y+1,z,3,3,1,Material.AIR);
                 }
@@ -974,6 +990,7 @@ public final class MetropolisBlueprint {
                 for(int x=b.x0()+12;x<b.x1()-5;x+=8) {
                     box(Phase.DETAIL,id+"/stall/"+x,x,y+1,b.z1()-6,4,1,2,Material.PALE_INFILL);
                     box(Phase.DETAIL,id+"/stall-column/"+x,x,y+2,b.z1()-6,1,3,1,Material.FRAME);
+                    box(Phase.DETAIL,id+"/stall-end/"+x,x+3,y+1,b.z1()-5,1,3,1,Material.FRAME);
                     box(Phase.DETAIL,id+"/stall-canopy/"+x,x,y+4,b.z1()-6,4,1,2,Material.INDUSTRIAL_CLADDING);
                 }
             }
@@ -982,7 +999,8 @@ public final class MetropolisBlueprint {
                     box(Phase.DETAIL,id+"/panorama/"+x,x,y+2,b.z1()-1,1,Math.min(4,h-1),1,Material.GLASS);
                 box(Phase.DETAIL,id+"/survey-desk",b.x1()-7,y+1,b.z1()-5,3,1,1,Material.CRAFTING_TABLE);
             }
-            if(p.purpose()==Purpose.SERVICE_TOWER) box(Phase.DETAIL,id+"/instrument-strip",b.x1()-4,y+1,b.z0()+3,1,3,3,Material.INDUSTRIAL_CLADDING);
+            // Adjacent floor loads reach the strip; thin decorative cladding crushes here.
+            if(p.purpose()==Purpose.SERVICE_TOWER) box(Phase.DETAIL,id+"/instrument-strip",b.x1()-4,y+1,b.z0()+3,1,3,3,Material.FRAME);
             if(p.purpose()==Purpose.FACTORY_HALL) for(int x=b.x0()+12;x<b.x1()-6;x+=8) {
                 box(Phase.DETAIL,id+"/assembly-plinth/"+x,x,y+1,b.z1()-6,3,1,3,Material.FRAME);
                 box(Phase.DETAIL,id+"/static-assembly/"+x,x+1,y+2,b.z1()-5,1,2,1,Material.INDUSTRIAL_CLADDING);
@@ -996,7 +1014,9 @@ public final class MetropolisBlueprint {
             for(int f=0;f<p.floors();f++) {
                 int y=b.y0()+f*p.floorHeight();
                 for(int x=b.x0();x<b.x1();x+=program.facadeBay()) for(int z:new int[]{b.z0()-1,b.z1()})
-                    box(Phase.DETAIL,id+"/fin/"+f+"/"+x+"/"+z,x,y+1,z,1,p.floorHeight()-1,1,finish);
+                    // Leave clearance at the load grid and keep trim off the breached bay.
+                    if(!(p.damaged() && z==b.z0()-1 && x>=b.x1()-11))
+                        box(Phase.DETAIL,id+"/fin/"+f+"/"+x+"/"+z,x,y+1,z,1,p.floorHeight()-2,1,finish);
                 // Attached, backed patches: core and required routes never turn into decay holes.
                 if(Math.floorMod(p.id().hashCode()+f,5)==0) {
                     Material age=p.damaged()?Material.RUSTED_TRIM:Math.floorMod(p.id().hashCode(),2)==0?Material.MOSSY_INFILL:Material.CRACKED_INFILL;
@@ -1022,7 +1042,8 @@ public final class MetropolisBlueprint {
                     box(Phase.DETAIL,id+"/monitor",x+6,y,z+5,w-12,h,d-10,Material.FRAME);
                     box(Phase.DETAIL,id+"/monitor-void",x+7,y+1,z+6,w-14,h-2,d-12,Material.AIR);
                     box(Phase.DETAIL,id+"/monitor-front",x+7,y+1,z+5,w-14,h-2,1,Material.INDUSTRIAL_GLAZING);
-                    box(Phase.DETAIL,id+"/monitor-back",x+7,y+1,z+d-6,w-14,h-2,1,Material.INDUSTRIAL_GLAZING);
+                    // Retain a continuous header above the back glazing.
+                    box(Phase.DETAIL,id+"/monitor-back",x+7,y+1,z+d-6,w-14,h-3,1,Material.INDUSTRIAL_GLAZING);
                 }
                 case LOADING_SHED -> {
                     box(Phase.DETAIL,id+"/shed",x+3,y,z+3,w-6,1,d-6,Material.INDUSTRIAL_CLADDING);
@@ -1039,7 +1060,7 @@ public final class MetropolisBlueprint {
                     box(Phase.DETAIL,id+"/vent",x+w-6,y,z+d-6,3,3,3,Material.FRAME);
                 }
                 case ARCADE -> {
-                    for(int bx=x+3;bx<x+w-5;bx+=6) box(Phase.DETAIL,id+"/arch/"+bx,bx,y,z+3,3,h,d-6,Material.PALE_INFILL);
+                    for(int bx=x+3;bx<x+w-5;bx+=6) box(Phase.DETAIL,id+"/arch/"+bx,bx,y,z+3,3,h-1,d-6,Material.PALE_INFILL);
                     for(int bx=x+4;bx<x+w-5;bx+=6) box(Phase.DETAIL,id+"/arch-infill/"+bx,bx,y+1,z+3,1,h-2,d-6,Material.INDUSTRIAL_GLAZING);
                 }
                 case CLOCK_CROWN -> {
@@ -1052,7 +1073,7 @@ public final class MetropolisBlueprint {
                 }
                 case PANORAMIC -> {
                     box(Phase.DETAIL,id+"/roof-light",x+3,y,z+3,w-6,2,d-6,Material.GLASS);
-                    for(int bx=x+3;bx<x+w-3;bx+=8) box(Phase.DETAIL,id+"/rib/"+bx,bx,y+2,z+3,1,1,d-6,Material.FRAME);
+                    for(int bx=x+3;bx<x+w-3;bx+=8) box(Phase.DETAIL,id+"/rib/"+bx,bx,y,z+4,1,3,d-8,Material.FRAME);
                 }
                 case LOUVRED_TOWER -> {
                     box(Phase.DETAIL,id+"/cap",x+4,y,z+4,w-8,h,d-8,Material.FRAME);
@@ -1078,6 +1099,14 @@ public final class MetropolisBlueprint {
             for(int px:new int[]{x-18,x-10,x+10,x+18}) for(int pz:new int[]{z-28,z-20,z+20,z+28}) {
                 column(id+"/foundation/"+px+"/"+pz,px,y,pz);
                 box(Phase.INTERIOR,id+"/post/"+px+"/"+pz,px,y+1,pz,1,15,1,Material.FRAME);
+            }
+            // Transfer the stacked route loads through the hall outside the five-wide crossing.
+            for(int dx:new int[]{-10,-3,3,10}) for(int dz=-27;dz<=27;dz+=4) {
+                if(Math.abs(dz)<=2 || (dx==10 && dz==-15)) continue;
+                int px=x+dx,pz=z+dz;
+                // The outer rows terminate against the existing x-axis underpin girders.
+                column(id+"/roof-bearing/foot/"+px+"/"+pz,px,Math.abs(dx)==10?y-1:y,pz);
+                box(Phase.INTERIOR,id+"/roof-bearing/post/"+px+"/"+pz,px,y+1,pz,1,15,1,Material.FRAME);
             }
             for(int pz:new int[]{z-28,z+28}) for(int px=x-15;px<=x+15;px++) if(px!=x-10&&px!=x+10) {
                 int bottom=Math.abs(px-x)<=2?y+6:y+3;
@@ -1120,10 +1149,18 @@ public final class MetropolisBlueprint {
                 if(pz<z) box(Phase.INTERIOR,id+"/post/"+px,px,y+1,pz,1,8,1,Material.FRAME);
             }
             for(int px:new int[]{x-25,x+25}) box(Phase.OPENING,id+"/rail-portal/"+px,px,y+1,z-2,1,5,5,Material.AIR);
-            box(Phase.DETAIL,id+"/platform-edge",x-23,y,z-3,47,1,1,Material.SIGNAGE_YELLOW);
+            // Leave the rail portal clear; tie the platform to the piers above without
+            // inserting a weak stripe of concrete into the load path.
+            for(int dx:new int[]{-21,-17,-13,-9,-7,-3,3,5,9,11,15,19,23}) for(int dz:new int[]{-11,-3}) {
+                int px=x+dx,pz=z+dz;
+                column(id+"/bearing/"+px+"/"+pz,px,y,pz);
+                box(Phase.INTERIOR,id+"/bearing/"+px+"/"+pz,px,y+1,pz,1,8,1,Material.FRAME);
+            }
+            for(int dx=-23;dx<=23;dx++) if(dx%2==0 || Math.abs(dx)==1)
+                box(Phase.DETAIL,id+"/platform-edge/"+dx,x+dx,y,z-3,1,1,1,Material.SIGNAGE_YELLOW);
             for(int px=x-20;px<=x+20;px+=8) {
                 box(Phase.DETAIL,id+"/bench/"+px,px,y+1,z-13,3,1,1,Material.STEP_EAST);
-                box(Phase.DETAIL,id+"/lamp/"+px,px,y+7,z-8,1,1,1,Material.LIGHT);
+                box(Phase.DETAIL,id+"/lamp/"+px,px,y+8,z-8,1,1,1,Material.LIGHT);
             }
             column(id+"/board-light-foot",x,y,z-15);
             box(Phase.DETAIL,id+"/board-light",x,y,z-15,1,1,1,Material.LIGHT);
@@ -1161,14 +1198,20 @@ public final class MetropolisBlueprint {
                     box(Phase.OPENING,id+"/entry/"+y,x-1,y+1,origin.z()-2,3,4,9,Material.AIR);
                     box(Phase.INTERIOR,id+"/entry-floor/"+y,x-1,y,origin.z()-2,3,1,9,Material.FRAME);
                 }
-                box(Phase.DETAIL,id+"/lamp/"+y,x+35,y+5,z+1,1,1,1,Material.LIGHT);
+                box(Phase.DETAIL,id+"/lamp/"+y,x+36,y+5,z+1,1,1,1,Material.LIGHT);
                 if(y==-32||y==0||y==64||y==128||y==224)
                     sign(id+"/wayfinding/"+y,x+34,y+2,z+6,Material.SIGN_NORTH,"STAIR SPINE","Y: "+y,"DOWN: TRANSIT","UP: SURFACE");
             }
             for(int px=x-3;px<=x+37;px+=8) for(int pz:new int[]{z-3,z+7}) column(id+"/support/"+px+"/"+pz,px,231,pz);
+            // The strip between switchback flights is outside both stair lanes.
+            for(int px=x+2;px<=x+34;px+=4) {
+                column(id+"/flight-foot/"+px,px,-32,z+2);
+                box(Phase.INTERIOR,id+"/flight-post/"+px,px,-32,z+2,1,262,1,Material.FRAME);
+            }
             // A real outside destination, not a reachable point behind a sealed roof.
             box(Phase.OPENING,id+"/surface-door",x+37,225,z-1,1,3,3,Material.AIR);
             box(Phase.INTERIOR,id+"/surface-deck",x+37,224,z-3,9,1,11,Material.FRAME);
+            column(id+"/deck-middle",x+45,224,z+2);
             for(int pz:new int[]{z-3,z+7}) {
                 column(id+"/deck-support/"+pz,x+45,224,pz);
                 box(Phase.DETAIL,id+"/deck-rail/"+pz,x+38,225,pz,8,1,1,Material.GLASS);

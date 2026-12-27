@@ -107,7 +107,10 @@ public final class MetropolisStructuralChecks {
                 log("stage=structure-resweep seed="+world.getSeed()+" settling_checks="+settlingChecks);
             }
             int reads=0,physics=0;long began=System.nanoTime();
-            while(column<columns.size()&&reads<20000&&physics<64&&(reads==0||System.nanoTime()-began<20_000_000L)) {
+            // Seed 7182 alone needs over 2.2M physics calls: 64 per tick cannot
+            // complete in 24k ticks. Batch more cells within the same 20 ms slice;
+            // retain the full scan, 1,200 settling ticks, resweep and hard deadline.
+            while(column<columns.size()&&reads<100000&&physics<512&&(reads==0||System.nanoTime()-began<20_000_000L)) {
                 var c=columns.get(column);
                 if(raster==null) raster=planner.chunk(c.x(),c.z()).rasterize(c.x(),c.z());
                 if(cell==raster.length) {column++;cell=0;raster=null;if(column%100==0)log("stage=structure-progress phase="+phase+" columns="+column+"/"+columns.size()+" native_checks="+checks);continue;}

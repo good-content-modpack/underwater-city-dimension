@@ -84,6 +84,17 @@ public final class MetropolisContracts {
     }
     private static void geometry(MetropolisBlueprint b,boolean fullWalk) {
         Voxels v=new Voxels(b);
+        for (Placement lamp : b.placements()) if (lamp.material() == Material.LIGHT) {
+            Box q = lamp.box();
+            int x=q.x0(), y=q.y0(), z=q.z0();
+            if (b.materialAt(x,y,z).orElse(null) != Material.LIGHT) continue;
+            boolean attached = false;
+            for (int[] d : new int[][]{{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}}) {
+                var neighbor = b.materialAt(x+d[0], y+d[1], z+d[2]).orElse(Material.AIR);
+                if (neighbor != Material.AIR && neighbor != Material.SEA_WATER && neighbor != Material.LIGHT) attached = true;
+            }
+            require(attached, "Floating native lamp: " + lamp);
+        }
         if(fullWalk) {
             Set<Long> corners=new HashSet<>();
             for(Parcel parcel:b.layout().parcels()) for(int x:new int[]{parcel.bounds().x0(),parcel.bounds().x1()-1}) for(int z:new int[]{parcel.bounds().z0(),parcel.bounds().z1()-1}) {

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Scoped-cache locking contracts, not native acceptance."""
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stdout
+from io import StringIO
 from pathlib import Path
 import tempfile
 import unittest
@@ -57,7 +58,13 @@ class ParallelIsolation(unittest.TestCase):
             with patch('locked_gradle.ROOT', base), patch('locked_gradle.locked', hold), \
                     patch('locked_gradle.work_root', scan), patch('locked_gradle.source_identity', return_value='a'*64), \
                     patch('locked_gradle.subprocess.call', gradle), patch.dict('os.environ', {}, clear=True):
-                self.assertEqual(0, main(['help']))
+                # This test runs inside verifyFast during real native qualification.
+                # Assert the mock receipt here; never emit it into the outer wrapper log.
+                with redirect_stdout(StringIO()) as output:
+                    self.assertEqual(0, main(['help']))
+                lines = output.getvalue().splitlines()
+                self.assertIn('Prototype source input SHA-256: ' + 'a'*64, lines)
+                self.assertEqual('ABYSSAL_WRAPPER_COMPLETE source_sha256=' + 'a'*64, lines[-1])
             self.assertEqual([], active)
 
     def test_cli_cache_override_refused_before_work_root_or_gradle(self):
