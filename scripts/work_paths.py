@@ -59,8 +59,11 @@ def require_claimed_runtime(path):
     path = canonical_runtime_path(path)
     marker = path / '.abyssal-runtime-owner'
     no_symlinks(marker)
-    require_owned_directory(path)
-    info = marker.lstat()
+    try:
+        require_owned_directory(path)
+        info = marker.lstat()
+    except FileNotFoundError as missing:
+        raise ValueError('Runtime must be already claimed before use') from missing
     if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
         raise ValueError('Unsafe runtime ownership marker; choose a new empty owned directory')
     if marker.read_text() != OWNER:
