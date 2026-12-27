@@ -71,6 +71,10 @@ def main(args):
     shared = os.environ.get('ABYSSAL_SHARED_GRADLE_CACHE', 'false')
     if shared not in ('true', 'false'):
         raise ValueError('ABYSSAL_SHARED_GRADLE_CACHE must be true or false')
+    # Reject an unsafe shared cache before waiting on a parent Gradle invocation.
+    # Repeat the full path validation under lock; this preflight grants no access.
+    if shared == 'true':
+        no_symlinks(Path.home() / '.gradle')
     with ExitStack() as stack:
         print('Waiting for project output flock', flush=True)
         stack.enter_context(locked(ROOT / '.gradle/abyssal-build.lock'))

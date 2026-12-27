@@ -21,21 +21,35 @@ def write_once(path, text):
         stream.write(text)
 
 
-def copy_inputs(source, target):
+def copy_inputs(source, target, palette_profile=None):
     if not source.is_dir() or source.is_symlink():
         raise RuntimeError(f'Missing or unsafe authored fixture inputs: {source}')
     # Prepared inputs may be reused between seed and client launch, never replaced.
     # Refuse changed authored files instead of resetting runtime corrections.
     for file in sorted(source.rglob('*')):
         if file.is_file():
-            dest = target / file.relative_to(source)
+            relative = file.relative_to(source)
+            dest = target / relative
+            payload = file.read_bytes()
+            if palette_profile == 'vanilla_core' and relative.as_posix() == 'rbp/block_definitions/abyssal_authored_infill.toml':
+                # The vanilla fixture has neither Create Deco nor Immersive Weathering.
+                # Preserve all vanilla entries and the exact authored physics settings.
+                import tomllib
+                blocks = tomllib.loads(payload.decode())['Blocks']
+                vanilla = [block for block in blocks if block.startswith('minecraft:')]
+                if not vanilla or any(not block.startswith(('minecraft:', 'createdeco:', 'immersive_weathering:')) for block in blocks):
+                    raise ValueError('Unexpected authored infill provider set')
+                original = ('Blocks = ' + json.dumps(blocks)).encode()
+                if payload.count(original) != 1:
+                    raise ValueError('Ambiguous authored infill block list')
+                payload = payload.replace(original, ('Blocks = ' + json.dumps(vanilla)).encode())
             dest.parent.mkdir(parents=True, exist_ok=True)
             if dest.exists():
-                if dest.is_symlink() or dest.read_bytes() != file.read_bytes():
+                if dest.is_symlink() or dest.read_bytes() != payload:
                     raise FileExistsError(f'Refusing changed fixture input: {dest}; choose a NEW owned ABYSSAL_WORK_ROOT')
             else:
                 with dest.open('xb') as stream:
-                    stream.write(file.read_bytes())
+                    stream.write(payload)
 
 
 def prepare_control_dimension(world):
@@ -103,7 +117,7 @@ def prepare_inputs(profile, phase='none', seed=7182, palette_profile='vanilla_co
         write_once(dest / 'eula.txt', 'eula=true\n')
         copy_inputs(ROOT / 'harness/defaultconfigs', dest / 'defaultconfigs')
         if profile != 'core':
-            copy_inputs(ROOT / 'harness/config', dest / 'config')
+            copy_inputs(ROOT / 'harness/config', dest / 'config', palette_profile)
         write_once(dest / 'server.properties', f'server-ip=127.0.0.1\nserver-port=25576\nview-distance=8\nsimulation-distance=6\nlevel-seed={seed}\nspawn-protection=0\nonline-mode=false\n')
         copy_inputs(ROOT / 'src/main/resources/gameteststructures', dest / 'gameteststructures')
         # Client review worlds are explicit copies of gametest bootstrap worlds.
