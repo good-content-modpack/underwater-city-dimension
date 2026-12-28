@@ -31,7 +31,9 @@ public final class MetropolisStructuralChecks {
     }
     private static void controls(GameTestHelper helper) {
         var world=helper.getLevel();var level=nativeLevel(world);
-        BlockPos anchor=helper.absolutePos(BlockPos.ZERO),standing=anchor.above(),floating=anchor.offset(4,20,0);
+        // Relative zero is the live GameTest structure block. Use interior air
+        // above it and retain the loaded, vacant, block-entity-free checks.
+        BlockPos anchor=helper.absolutePos(new BlockPos(1,1,1)),standing=anchor.above(),floating=anchor.offset(4,20,0);
         try (var fixture=MetropolisFluidChecks.snapshotVacant(world,List.of(anchor,standing,floating))) {
             fixture.set(anchor,Blocks.BEDROCK.defaultBlockState());
             fixture.set(standing,Blocks.IRON_BLOCK.defaultBlockState());
