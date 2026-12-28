@@ -147,7 +147,7 @@ class EvidenceRetentionContracts(unittest.TestCase):
             review.run(['never-run'], log, 1)
 
     def test_fresh_reader_preparation_validates_copy_without_touching_writer(self):
-        out = fixture()
+        out = restart.work_root(fixture())
         marker = out / 'gametest/structural/restart-marker.dat'
         world = marker.parent / 'world'
         world.mkdir(parents=True)
