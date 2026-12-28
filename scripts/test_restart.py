@@ -131,6 +131,8 @@ class RestartContracts(unittest.TestCase):
         shutil.copytree(dest, relocated / 'gametest/structural')  # Only synthetic test bytes.
         env = {'ABYSSAL_ACCEPT_EULA': 'true', 'ABYSSAL_PREPARE_TARGET': 'gametest'}
         with patch.object(harness, 'BASE', relocated), patch.object(harness, 'prepare') as prepare, patch.dict(os.environ, env):
+            # This synthetic legacy relocation is not the outer Metropolis reader.
+            os.environ.pop('ABYSSAL_METROPOLIS_COPY', None)
             with self.assertRaisesRegex(RuntimeError, 'not designated'):
                 harness.prepare_inputs('structural', 'read')
             prepare.assert_not_called()
