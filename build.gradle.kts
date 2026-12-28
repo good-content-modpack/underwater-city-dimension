@@ -201,13 +201,21 @@ val authoredPaletteContracts by tasks.registering(JavaExec::class) {
     classpath=sourceSets.test.get().runtimeClasspath
     mainClass.set("com.goodcontent.underwatercity.AuthoredPaletteContracts")
 }
+// Standalone mains are not discovered by Gradle's Test task.
+val fixtureUnits = listOf("FixtureCellsTest", "FixtureTemplateBoundsUnit", "MetropolisScenesUnit", "WalkTransitionsTest").map { program ->
+    tasks.register<JavaExec>("run$program") {
+        dependsOn(tasks.testClasses)
+        classpath = sourceSets.test.get().runtimeClasspath
+        mainClass.set("com.goodcontent.underwatercity.$program")
+    }
+}
 val metropolisScriptContracts by tasks.registering(Exec::class) {
     commandLine("python3", "-B", "-m", "unittest", "discover", "-s", "scripts", "-p", "test_metropolis_*.py")
 }
 val paletteDependencyContracts by tasks.registering(Exec::class) {
     commandLine("python3", "-B", "palette/test_runtime_dependencies.py")
 }
-tasks.register("verifyFast") { group="verification"; dependsOn("classes", ":planner:check", parallelIsolationContracts, dependencyVerificationContracts, scriptContracts, completenessContracts, startupDiagnosticContracts, restartContracts, clientReviewContracts, generationCorpusContracts, traversalContracts, evidenceRetentionContracts, authoredPaletteContracts, metropolisScriptContracts, paletteDependencyContracts) }
+tasks.register("verifyFast") { group="verification"; dependsOn("classes", ":planner:check", parallelIsolationContracts, dependencyVerificationContracts, scriptContracts, completenessContracts, startupDiagnosticContracts, restartContracts, clientReviewContracts, generationCorpusContracts, traversalContracts, evidenceRetentionContracts, authoredPaletteContracts, fixtureUnits, metropolisScriptContracts, paletteDependencyContracts) }
 tasks.register<Exec>("canonicalPackageContracts") {
     group="verification"
     dependsOn("reobfJar")
