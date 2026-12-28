@@ -8,7 +8,7 @@ from pathlib import Path
 import stat
 import subprocess
 import sys
-from work_paths import ROOT, work_root, no_symlinks, require_owned_directory
+from work_paths import ROOT, canonical_runtime_path, work_root, no_symlinks, require_owned_directory
 
 
 def source_identity(root, output_root):
@@ -71,6 +71,13 @@ def main(args):
     shared = os.environ.get('ABYSSAL_SHARED_GRADLE_CACHE', 'false')
     if shared not in ('true', 'false'):
         raise ValueError('ABYSSAL_SHARED_GRADLE_CACHE must be true or false')
+    # A nested tooling contract may already hold the project lock. Reject invalid
+    # destinations without claiming, creating or walking a runtime tree first.
+    if 'ABYSSAL_WORK_ROOT' in os.environ:
+        canonical_runtime_path(Path(os.environ['ABYSSAL_WORK_ROOT']).expanduser())
+    java = os.environ.get('JAVA_HOME')
+    if java and not os.access(Path(java) / 'bin/java', os.X_OK):
+        raise ValueError(f'Missing Java 17 SDK: {java}; set JAVA_HOME to an installed Java 17 SDK')
     # Reject an unsafe shared cache before waiting on a parent Gradle invocation.
     # Repeat the full path validation under lock; this preflight grants no access.
     if shared == 'true':
@@ -91,6 +98,8 @@ def main(args):
             path.mkdir(mode=0o700, exist_ok=True)
             require_owned_directory(path)
         env = dict(os.environ, ABYSSAL_WORK_ROOT=str(output_root), GRADLE_USER_HOME=str(cache), TMPDIR=str(tmpdir))
+        if java:
+            env['PATH'] = str(Path(java) / 'bin') + os.pathsep + env.get('PATH', '')
         for name in ('JAVA_OPTS', 'JAVA_TOOL_OPTIONS'):
             env[name] = env.get(name, '') + ' -Djava.io.tmpdir=' + str(tmpdir)
         before = source_identity(ROOT, output_root)
