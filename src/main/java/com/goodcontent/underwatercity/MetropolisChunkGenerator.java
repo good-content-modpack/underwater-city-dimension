@@ -9,6 +9,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.biome.BiomeSource;
@@ -27,8 +28,11 @@ public final class MetropolisChunkGenerator extends AbyssalChunkGenerator {
             .optionalFieldOf("palette_profile").forGetter(g->Optional.of(g.paletteProfile))
     ).apply(i,MetropolisChunkGenerator::new));
     private final AuthoredPaletteSpec.Profile paletteProfile;
-    private static final AtomicLong POSTPROCESS_SOURCES=new AtomicLong();
-    public static long postprocessedSources() { return POSTPROCESS_SOURCES.get(); }
+    private final AtomicLong postprocessSources = new AtomicLong();
+    public static long postprocessedSources(ServerLevel level) {
+        return level.getChunkSource().getGenerator() instanceof MetropolisChunkGenerator generator
+                ? generator.postprocessSources.get() : 0;
+    }
     public MetropolisChunkGenerator(BiomeSource source,int version) { this(source,version,Optional.empty()); }
     public MetropolisChunkGenerator(BiomeSource source,int version,Optional<AuthoredPaletteSpec.Profile> profile) {
         super(source,CityPlanner.VERSION);
@@ -54,7 +58,6 @@ public final class MetropolisChunkGenerator extends AbyssalChunkGenerator {
             if(!chunk.getBlockState(pos).getFluidState().isSource())throw new IllegalStateException("Selected vanilla source interface is not a source: "+pos);
             chunk.markPosForPostprocessing(pos);
         }
-        POSTPROCESS_SOURCES.addAndGet(sources.cardinality());
         for(var authored:((MetropolisPlanner)planner()).signs(chunk.getPos().x,chunk.getPos().z)) {
             var p=authored.position();BlockPos pos=new BlockPos(p.x(),p.y(),p.z());
             if(!(chunk.getBlockEntity(pos) instanceof SignBlockEntity sign))
@@ -69,5 +72,6 @@ public final class MetropolisChunkGenerator extends AbyssalChunkGenerator {
             tag.put("front_text",encoded);tag.put("back_text",encoded.copy());tag.putBoolean("is_waxed",true);
             sign.load(tag);
         }
+        postprocessSources.addAndGet(sources.cardinality());
     }
 }

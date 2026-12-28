@@ -22,7 +22,7 @@ def safe_file(root,name):
     return (root/path).is_file()
 
 
-def inspect_scenarios(document,root,through_gate=4):
+def inspect_scenarios(document,root,through_gate=4,referenced=None):
     if document.get('schema')!=1 or not isinstance(document.get('scenarios'),list):
         raise ValueError('Invalid scenario contract')
     seen=set(); gaps=[]
@@ -35,16 +35,19 @@ def inspect_scenarios(document,root,through_gate=4):
             raise ValueError('Invalid scenario profile/kind')
         if type(row.get('implemented'))!=bool or not isinstance(row.get('bindings'),list):
             raise ValueError('Scenario implementation status/bindings required')
+        retired=row.get('retired',False)
+        if type(retired)!=bool: raise ValueError('Invalid scenario retirement state')
+        in_scope=gate<=through_gate and not (retired and referenced is not None and identifier not in referenced)
         for path in row['bindings']:
             exists=safe_file(root,path)
-            if gate<=through_gate and not exists: gaps.append(identifier+': missing scenario binding '+path)
+            if in_scope and not exists: gaps.append(identifier+': missing scenario binding '+path)
         tests=row.get('tests')
         if not isinstance(tests,list) or any(not isinstance(test,str) or not test for test in tests) or len(tests)!=len(set(tests)):
             raise ValueError('Exact unique scenario test identities required')
         if type(row.get('expected_tests'))!=int or row['expected_tests']!=len(tests):
             raise ValueError('Scenario count does not match authored identities')
-        if gate<=through_gate and row['kind']!='human_acceptance':
-            if not row['implemented'] or not row['bindings'] or not tests:
+        if in_scope and row['kind']!='human_acceptance':
+            if retired or not row['implemented'] or not row['bindings'] or not tests:
                 gaps.append(identifier+': scenario not implemented')
     return {row['id']:row for row in document['scenarios']},gaps
 
@@ -89,8 +92,11 @@ def inspect(document,root,through_gate=4,scenarios=None):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(); parser.add_argument('--through-gate',type=int,default=4); args=parser.parse_args()
-    scenarios,scenario_gaps=inspect_scenarios(json.loads((ROOT/'harness/scenarios.json').read_text()),ROOT,args.through_gate)
-    gaps=inspect(json.loads((ROOT/'harness/requirements.json').read_text()),ROOT,args.through_gate,scenarios)+scenario_gaps
+    requirements=json.loads((ROOT/'harness/requirements.json').read_text())
+    inspect(requirements,ROOT,args.through_gate)  # Validate exact IDs and reference shapes before extracting the scope.
+    referenced={name for row in requirements['requirements'] for name in row['scenarios']}
+    scenarios,scenario_gaps=inspect_scenarios(json.loads((ROOT/'harness/scenarios.json').read_text()),ROOT,args.through_gate,referenced)
+    gaps=inspect(requirements,ROOT,args.through_gate,scenarios)+scenario_gaps
     for gap in gaps: print(gap)
     print('Source scope closure: '+('INCOMPLETE' if gaps else 'bindings present; execution/readiness/approval NOT inferred'))
     raise SystemExit(1 if gaps else 0)

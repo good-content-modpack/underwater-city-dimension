@@ -145,11 +145,12 @@ public final class MetropolisGameTests {
     }
     private static final class CollisionFixture {
         final GameTestHelper helper;final ServerLevel world;final List<WalkCase> cases=new ArrayList<>();
+        final MetropolisFluidChecks fluid;
         final Set<ChunkPos> owned=new LinkedHashSet<>();
         final Map<ChunkPos,CompletableFuture<Either<ChunkAccess,ChunkHolder.ChunkLoadingFailure>>> pending=new LinkedHashMap<>();
         List<ChunkPos> requests=List.of();ShapeWalk walk;int index,requested,rooms,buildings,spines,publicPieces,authoredRooms,dryCursor,routeTargets;long delayUntil=-1,visits,queries;boolean done;
         CollisionFixture(GameTestHelper helper,ServerLevel world) {
-            this.helper=helper;this.world=world;
+            this.helper=helper;this.world=world;this.fluid=new MetropolisFluidChecks(world);
             var planner=(MetropolisPlanner)((MetropolisChunkGenerator)world.getChunkSource().getGenerator()).planner();
             var b=planner.blueprint(0,0);authoredRooms=b.rooms().size();
             for(var parcel:b.layout().parcels()) {
@@ -191,16 +192,24 @@ public final class MetropolisGameTests {
             for(Point p:targets){x0=Math.min(x0,p.x()-1);z0=Math.min(z0,p.z()-1);x1=Math.max(x1,p.x()+2);z1=Math.max(z1,p.z()+2);y0=Math.min(y0,p.y()-1);y1=Math.max(y1,p.y()+3);}
             return new Box(x0,y0,z0,x1,y1,z1);
         }
-        void release() {for(var p:owned) world.setChunkForced(p.x,p.z,false);owned.clear();}
+        void release() {
+            try {fluid.close();} finally {for(var p:owned) world.setChunkForced(p.x,p.z,false);owned.clear();}
+        }
+        void fail(RuntimeException failure) {
+            done=true;
+            try {release();} catch(RuntimeException cleanup) {if(failure!=cleanup) failure.addSuppressed(cleanup);}
+            helper.fail(failure.toString());
+        }
         void start() {
-            helper.onEachTick(()->{if(done)return;try {tick();}catch(RuntimeException failure){done=true;release();helper.fail(failure.toString());}});
-            helper.runAtTickTime(23999,()->{if(!done){done=true;release();helper.fail("Bounded v12 collision fixture timed out at case "+index);}});
+            helper.onEachTick(()->{if(done)return;try {tick();}catch(RuntimeException failure){fail(failure);}});
+            helper.runAtTickTime(23999,()->{if(!done)fail(new IllegalStateException("Bounded v12 collision fixture timed out at case "+index));});
         }
         void tick() {
+            fluid.tick(helper.getTick());
             if(index==cases.size()) {
                 if(buildings!=48||spines!=3||rooms!=authoredRooms+9||routeTargets==0||queries==0) throw new IllegalStateException("Incomplete v12 actual collision coverage");
-                MetropolisFluidChecks.requireVerified(world);
-                done=true;release();log("scenario=collision version=12 seed="+world.getSeed()+" fluid_control=true generated_source_interfaces="+MetropolisChunkGenerator.postprocessedSources()+" buildings="+buildings+" spines="+spines+" public_pieces="+publicPieces+" authored_rooms="+authoredRooms+" room_targets="+rooms+" visits="+visits+" shape_queries="+queries+" route_targets="+routeTargets+" minimum_settle_ticks=100 max_step=0.5 forced_fixture=true ordinary_loading=false owned_tickets=0");helper.succeed();return;
+                fluid.requireVerified();
+                done=true;release();log("scenario=collision version=12 seed="+world.getSeed()+" fluid_control=true generated_source_interfaces="+MetropolisChunkGenerator.postprocessedSources(world)+" buildings="+buildings+" spines="+spines+" public_pieces="+publicPieces+" authored_rooms="+authoredRooms+" room_targets="+rooms+" visits="+visits+" shape_queries="+queries+" route_targets="+routeTargets+" minimum_settle_ticks=100 max_step=0.5 forced_fixture=true ordinary_loading=false owned_tickets=0");helper.succeed();return;
             }
             WalkCase test=cases.get(index);
             if(requests.isEmpty()) {
@@ -216,7 +225,7 @@ public final class MetropolisGameTests {
             while(pending.size()<2&&requested<requests.size()) {var cp=requests.get(requested++);pending.put(cp,world.getChunkSource().getChunkFuture(cp.x,cp.z,ChunkStatus.FULL,true));}
             if(requested<requests.size()||!pending.isEmpty())return;
             if(delayUntil<0) {
-                if(index==0) {var loaded=requests.get(0);MetropolisFluidChecks.start(helper,world,loaded.x,loaded.z);}
+                if(index==0) {var loaded=requests.get(0);fluid.start(helper.getTick(),loaded.x,loaded.z);}
                 delayUntil=helper.getTick()+100;
             }
             if(helper.getTick()<delayUntil)return;
@@ -274,7 +283,8 @@ public final class MetropolisGameTests {
                 var original=chunk.getBlockState(edited);if(original.isAir()||original.is(Blocks.WATER))throw new IllegalStateException("v12 edit control is not original architecture");
                 tag.putString("original",original.toString());
                 BlockPos built=new BlockPos(edited.getX(),MIN_Y+1,edited.getZ());tag.putLong("built",built.asLong());
-                BlockPos control=edited.east();tag.putLong("control",control.asLong());tag.putString("control_state",chunk.getBlockState(control).toString());
+                BlockPos control=(edited.getX() & 15)==15 ? edited.west() : edited.east();
+                tag.putLong("control",control.asLong());tag.putString("control_state",chunk.getBlockState(control).toString());
                 if(chunk.getBlockState(control).isAir()||chunk.getBlockState(control).is(Blocks.WATER))throw new IllegalStateException("v12 intact architecture control missing");
                 world.setBlock(edited,Blocks.AIR.defaultBlockState(),2);world.setBlock(built,Blocks.MAGENTA_CONCRETE.defaultBlockState(),2);
                 if(!world.getBlockState(edited).isAir()||!world.getBlockState(built).is(Blocks.MAGENTA_CONCRETE))throw new IllegalStateException("v12 edit was not actually applied");
@@ -285,8 +295,10 @@ public final class MetropolisGameTests {
             } else {
                 if(!sign.saveWithFullMetadata().equals(tag.getCompound("sign_nbt")))
                     throw new IllegalStateException("Persisted sign text/NBT changed after restart");
-                if(!chunk.getBlockState(edited).isAir()||!chunk.getBlockState(BlockPos.of(tag.getLong("built"))).is(Blocks.MAGENTA_CONCRETE)
-                        ||!chunk.getBlockState(BlockPos.of(tag.getLong("control"))).toString().equals(tag.getString("control_state")))throw new IllegalStateException("v12 persisted edits/control reconstructed/lost after restart-from-copy");
+                BlockPos built=BlockPos.of(tag.getLong("built")),control=BlockPos.of(tag.getLong("control"));
+                if(!chunk.getPos().equals(new ChunkPos(built)) || !chunk.getPos().equals(new ChunkPos(control))
+                        ||!chunk.getBlockState(edited).isAir()||!chunk.getBlockState(built).is(Blocks.MAGENTA_CONCRETE)
+                        ||!chunk.getBlockState(control).toString().equals(tag.getString("control_state")))throw new IllegalStateException("v12 persisted edits/control reconstructed/lost after restart-from-copy");
             }
             log("scenario="+scenario+" version=12 seed="+world.getSeed()+" edited="+edited.asLong()+" built="+tag.getLong("built")+" persisted_edits=2 control_intact=true sign_persisted=true identity_persisted=true forced_fixture=true ordinary_loading=false");helper.succeed();
         }catch(Exception failure){helper.fail(failure.toString());}});

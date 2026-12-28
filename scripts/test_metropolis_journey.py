@@ -30,7 +30,7 @@ def boot_log():
     return (f'Prototype source input SHA-256: {SOURCE}\n'
             f'ABYSSAL_METROPOLIS_PALETTE profile={PALETTE} version=12 seed={SEED} verified=true\n'
             f'ABYSSAL_METROPOLIS scenario=bootstrap version=12 seed={SEED} loaded_chunks=0 forced_chunks=0 explicit_full_requests=0 dimension=underwater_city:abyssal\n'
-            'ABYSSAL_NATIVE_TEST id=metropolisgametests.metropolisgenerationcontract result=PASS required=true\n'
+            'ABYSSAL_NATIVE_TEST id=metropolisgametests.metropolisgenerationcontract result=PASS required=true native_id=metropolisgenerationcontract\n'
             'All 1 required tests passed :)\nBUILD SUCCESSFUL\n'
             f'ABYSSAL_WRAPPER_COMPLETE source_sha256={SOURCE}\n')
 
@@ -140,6 +140,14 @@ class JourneyContracts(unittest.TestCase):
         root=fixture();(root/'gametest/structural/world/level.dat').write_bytes(b'mutated closed writer')
         with self.assertRaises(ValueError):verifier.validate(root,'walk',SEED,PALETTE)
 
+    def test_copy_receipt_schema_must_be_supported_even_when_digest_matches(self):
+        root=fixture(); receipt=root/'client/structural/metropolis-copy.json'
+        data=json.loads(receipt.read_text());data['schema']=2;write(receipt,data)
+        plan=root/'metropolis-journey/plan.json'
+        data=json.loads(plan.read_text());data['copy_receipt_sha256']=runtime.sha(receipt);write(plan,data)
+        with self.assertRaisesRegex(ValueError,'bootstrap copy provenance'):
+            verifier.validate(root,'walk',SEED,PALETTE)
+
     def test_prior_failure_extra_output_and_bad_timing_are_not_waived(self):
         for mutation in ('failure','frame','unloads','duplicate-json','missing-region'):
             root=fixture();out=root/'metropolis-journey'
@@ -180,18 +188,43 @@ class JourneyContracts(unittest.TestCase):
             with self.subTest(name=name,key=key),self.assertRaises(ValueError):verifier.validate(root,'walk',SEED,PALETTE)
 
     def test_client_readiness_observes_real_cache_not_always_true_level_api(self):
-        source=(Path(__file__).resolve().parents[1]/'src/main/java/com/goodcontent/underwatercity/MetropolisJourneyHarness.java').read_text()
+        base=Path(__file__).resolve().parents[1]/'src/main/java/com/goodcontent/underwatercity'
+        source=(base/'MetropolisJourneyHarness.java').read_text()
+        pathfinder=(base/'LoadedWalkPath.java').read_text()
         self.assertNotIn('mc.level.hasChunk',source)
-        self.assertEqual(3,source.count('clientChunkReceived('))  # two gates plus private helper
-        self.assertIn('!clientChunkReceived(mc,mc.player.blockPosition())',source)
-        self.assertIn('if(!clientChunkReceived(mc,rail))return;',source)
-        self.assertIn('mc.level.getChunkSource().getChunk(pos.getX()>>4,pos.getZ()>>4,net.minecraft.world.level.chunk.ChunkStatus.FULL,false)',source)
-        self.assertIn('chunk!=null&&!(chunk instanceof net.minecraft.world.level.chunk.EmptyLevelChunk)',source)
-        # Missing packet data may wait only within existing deadlines. Once received,
-        # invalid/flooded rail must still fail, not be retried away or force-corrected.
+        self.assertNotIn('world.hasChunkAt',pathfinder)
+        self.assertEqual(2,source.count('LoadedWalkPath.received('))
+        self.assertIn('!LoadedWalkPath.received(mc.level,mc.player.blockPosition())',source)
+        self.assertIn('if(!LoadedWalkPath.received(mc.level,rail))return;',source)
+        self.assertIn('world.getChunkSource().getChunk(cx,cz,ChunkStatus.FULL,false)',pathfinder)
+        self.assertIn('chunk!=null&&!(chunk instanceof EmptyLevelChunk)',pathfinder)
+        self.assertIn('if(!loaded(world,body)',pathfinder)
+        # Missing data is still bounded; rail legs get enough ticks for vanilla speed.
         self.assertIn('if(++boardAge>200)throw',source)
-        self.assertIn('||++goalTicks>2400)',source)
+        self.assertIn('?4000:2400',source)
+        self.assertIn('||++goalTicks>waypointDeadline)',source)
         self.assertIn('if(!mc.level.getBlockState(rail).is(BlockTags.RAILS)||!mc.level.getFluidState(rail).isEmpty())throw',source)
+
+    def test_station_witness_must_match_horizontal_and_vertical_location(self):
+        for action,radius in (('BOARD',4.5),('DISMOUNT',6)):
+            goal=dict(kind=action,x=-15,y=23,z=100)
+            verifier.require_station_proximity(goal,dict(x=-15+radius,y=25,z=100))
+            for observed in (dict(x=-14+radius,y=23,z=100),dict(x=-15,y=26,z=100)):
+                with self.assertRaisesRegex(ValueError,'intended station'):
+                    verifier.require_station_proximity(goal,observed)
+
+    def test_passenger_flags_and_chunk_observations_are_literal_and_timed(self):
+        self.assertIs(verifier.passenger({'passenger':False}),False)
+        for row in ({},{'passenger':0},{'passenger':'false'}):
+            with self.assertRaisesRegex(ValueError,'Boolean passenger'):
+                verifier.passenger(row)
+        load=dict(action='LOAD',x=-2,z=1,tick=99)
+        unload=dict(action='UNLOAD',x=-2,z=1,tick=205)
+        self.assertEqual((1,1),verifier.chunk_counts([load,unload],100,205))
+        for case in ([{'action':'LOAD'},unload], [dict(load,x=True),unload],
+                     [load,dict(unload,tick=99)], [load,dict(unload,tick=207)]):
+            with self.assertRaises(ValueError):
+                verifier.chunk_counts(case,100,205)
 
     def test_native_source_has_only_one_entry_no_motion_or_preloading_writes(self):
         stage=Path(__file__).resolve().parents[1]

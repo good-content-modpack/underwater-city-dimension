@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Prepare fixture inputs without deleting or overwriting saves or evidence."""
+import hashlib
 import json
 import os
 from pathlib import Path
 import sys
 from prepare_dependencies import prepare
 from review_client import require_absent
-from work_paths import work_root
+from saved_world import tree_digest
+from work_paths import no_symlinks, require_claimed_runtime, work_root
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = work_root()
@@ -65,6 +67,32 @@ def prepare_control_dimension(world):
         'lakes': False, 'features': False, 'structure_overrides': []}}}) + '\n')
 
 
+def validate_legacy_restart(root, dest):
+    def regular(path):
+        no_symlinks(path)
+        if not path.is_file() or path.stat().st_nlink != 1:
+            raise RuntimeError(f'Missing or unsafe copied restart evidence: {path}')
+        return path
+
+    receipt = regular(dest / 'restart-copy.json')
+    data = json.loads(receipt.read_text())
+    if (type(data) is not dict or type(data.get('schema')) is not int or data['schema'] != 1
+            or data.get('mode') != 'restart-from-copy-not-same-path' or data.get('reader_root') != str(root)
+            or not isinstance(data.get('writer_root'), str) or data['writer_root'] == str(root)):
+        raise RuntimeError('Restart copy is not designated for this owned reader root')
+    writer = require_claimed_runtime(Path(data['writer_root']))
+    if json.loads(regular(writer / 'restart-provenance.json').read_text()) != data:
+        raise RuntimeError('Restart copy does not match this writer provenance')
+    marker = regular(dest / 'restart-marker.dat')
+    writer_log = regular(writer / 'restart-write.log')
+    world = dest / 'world'
+    no_symlinks(world)
+    if (not world.is_dir() or data.get('world_sha256') != tree_digest(world)
+            or data.get('marker_sha256') != hashlib.sha256(marker.read_bytes()).hexdigest()
+            or data.get('writer_log_sha256') != hashlib.sha256(writer_log.read_bytes()).hexdigest()):
+        raise RuntimeError('Copied restart fixture or writer log differs from recorded fresh writer bytes')
+
+
 def prepare_inputs(profile, phase='none', seed=7182, palette_profile='vanilla_core'):
     if profile not in ('core', 'structural', 'visual'):
         raise ValueError('Unknown profile')
@@ -97,17 +125,7 @@ def prepare_inputs(profile, phase='none', seed=7182, palette_profile='vanilla_co
             require_absent(dest / 'saves', dest / 'restart-marker.dat', dest / 'restart-copy.json')
         elif category == 'gametest' and phase == 'read':
             require_absent(dest / 'saves')
-            from verify_restart import tree_digest
-            receipt = dest / 'restart-copy.json'
-            if not receipt.is_file() or receipt.is_symlink():
-                raise RuntimeError('Restart read requires explicit fresh-writer copy provenance in a NEW reader root')
-            data = json.loads(receipt.read_text())
-            import hashlib
-            marker = dest / 'restart-marker.dat'
-            if not marker.is_file() or marker.is_symlink() or not (dest / 'world').is_dir():
-                raise RuntimeError('Restart read requires this invocation\'s copied fresh writer fixture')
-            if data['world_sha256'] != tree_digest(dest / 'world') or data['marker_sha256'] != hashlib.sha256(marker.read_bytes()).hexdigest():
-                raise RuntimeError('Copied restart fixture differs from recorded fresh writer bytes')
+            validate_legacy_restart(BASE, dest)
         else:
             require_absent(dest / 'saves', dest / 'world', dest / 'restart-marker.dat', dest / 'restart-copy.json', dest / 'metropolis-restart.dat', dest / 'metropolis-copy.json')
     prepare(profile, palette_profile)

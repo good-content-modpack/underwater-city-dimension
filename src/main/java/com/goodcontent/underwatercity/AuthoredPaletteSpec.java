@@ -96,7 +96,7 @@ public final class AuthoredPaletteSpec {
         String namespace = spec.block().substring(0, spec.block().indexOf(':'));
         return "Abyssal palette preflight failed: profile=" + profile.id() + " candidate=" + spec.candidate()
             + " requested=" + spec.block() + spec.properties() + " pin="
-            + REQUIRED_PINS.getOrDefault(namespace, "Minecraft 1.20.1") + "; " + detail
+            + REQUIRED_PINS.getOrDefault(namespace, namespace.equals("minecraft") ? "Minecraft 1.20.1" : "unpinned namespace " + namespace) + "; " + detail
             + ". Generation aborted before placement; repair the exact isolated dependency/state mapping"
             + " or explicitly select the separate vanilla_core profile. No substitution was performed.";
     }

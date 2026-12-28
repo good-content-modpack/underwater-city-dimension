@@ -9,6 +9,7 @@ import hashlib
 import json
 import re
 import zipfile
+import zlib
 from startup_diagnostics import BASE, CLIENT_PREFIX, classified_lines, verified_c2me
 
 SHADERS={
@@ -39,7 +40,7 @@ def verified_baseline():
                 data=archive.read('assets/minecraft/shaders/core/rendertype_entity_translucent_emissive.'+extension)
                 if hashlib.sha256(data).hexdigest()!=pin: return False
         return True
-    except (OSError,ValueError,KeyError,zipfile.BadZipFile):
+    except (OSError,ValueError,KeyError,zipfile.BadZipFile,zlib.error):
         return False
 
 

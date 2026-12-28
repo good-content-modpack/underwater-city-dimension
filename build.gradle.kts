@@ -1,3 +1,10 @@
+import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
+import java.nio.file.LinkOption
+import java.nio.file.StandardOpenOption
+import java.security.MessageDigest
+import java.util.HexFormat
+
 plugins {
     id("net.minecraftforge.gradle") version "6.0.54"
     java
@@ -15,8 +22,6 @@ require(profile in listOf("core", "structural", "visual")) { "Unknown dependency
 val paletteProfile = providers.gradleProperty("paletteProfile").getOrElse("vanilla_core")
 require(paletteProfile in listOf("vanilla_core", "authored_modded")) { "Unknown paletteProfile; explicitly select vanilla_core or authored_modded" }
 require(paletteProfile != "authored_modded" || profile != "core") { "authored_modded requires structural or visual dependency profile; no automatic downgrade" }
-if(gradle.startParameter.taskNames.any { it.substringAfterLast(':') in listOf("verifyWorld", "verifyFull", "verifyMetropolis") })
-    require(profile != "core") { "Native verification requires -Pprofile=structural or visual" }
 val fixtureSeed=providers.gradleProperty("fixtureSeed").getOrElse("7182").also { it.toLong() }
 val restartPhase=providers.gradleProperty("restartPhase").getOrElse("none")
 require(restartPhase in listOf("none","write","read")) { "Unknown restart phase" }
@@ -31,7 +36,6 @@ require(!clientReview && !clientTraversal && !emptyFixture && restartPhase=="non
 val metropolisScenario=providers.gradleProperty("metropolisScenario").getOrElse("none")
 require(metropolisScenario in listOf("none","bootstrap","collision","structure","restart-write","restart-read")) { "Unknown metropolisScenario" }
 require(metropolisScenario=="none" || profile!="core") { "Metropolis native checks require structural or visual provider profile" }
-require(gradle.startParameter.taskNames.none { it.substringAfterLast(':')=="verifyMetropolis" } || metropolisScenario!="none") { "verifyMetropolis requires an explicit metropolisScenario before any native task runs" }
 val metropolisReview=providers.gradleProperty("metropolisReview").getOrElse("false").toBooleanStrict()
 require(!metropolisReview || (!clientReview&&!clientTraversal&&metropolisScenario=="none")) { "Metropolis capture is a separate client scenario" }
 val metropolisJourney=providers.gradleProperty("metropolisJourney").getOrElse("none")
@@ -141,8 +145,22 @@ tasks.withType<JavaExec>().configureEach {
     }
 }
 tasks.withType<JavaCompile>().configureEach { options.release.set(17) }
-tasks.named<Jar>("jar") {
+val runtimeJar = tasks.named<Jar>("jar") {
     finalizedBy("reobfJar")
+}.flatMap { it.archiveFile }
+tasks.matching { it.name == "reobfJar" }.configureEach {
+    doLast {
+        val digest = MessageDigest.getInstance("SHA-256")
+        runtimeJar.get().asFile.inputStream().use { input ->
+            val buffer = ByteArray(65536)
+            while (true) {
+                val size = input.read(buffer)
+                if (size == -1) break
+                digest.update(buffer, 0, size)
+            }
+        }
+        logger.lifecycle("ABYSSAL_REOBF_JAR_SHA256 {}", HexFormat.of().formatHex(digest.digest()))
+    }
 }
 val parallelIsolationContracts by tasks.registering(Exec::class) {
     commandLine("python3", "-B", "scripts/test_parallel_isolation.py")
@@ -195,10 +213,63 @@ tasks.register<Exec>("canonicalPackageContracts") {
     dependsOn("reobfJar")
     commandLine("python3", "-B", "scripts/verify_canonical_package.py", tasks.named<Jar>("jar").get().archiveFile.get().asFile.absolutePath)
 }
+abstract class RuntimeLease : BuildService<BuildServiceParameters.None>, AutoCloseable {
+    private var channel: FileChannel? = null
+    private var lock: FileLock? = null
+
+    fun acquire(root: File) {
+        val candidate = FileChannel.open(root.resolve(".abyssal-run.lock").toPath(),
+            StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)
+        try {
+            lock = candidate.tryLock() ?: throw GradleException("ABYSSAL_WORK_ROOT is in use: $root; choose a new owned root")
+            channel = candidate
+        } catch (failure: Throwable) {
+            candidate.close()
+            throw failure
+        }
+    }
+
+    override fun close() {
+        try { lock?.close() } finally { channel?.close() }
+    }
+}
+
+val runtimeLease = gradle.sharedServices.registerIfAbsent("abyssalRuntimeLease", RuntimeLease::class.java) {}
+val targetsByTask = mapOf("runClient" to "client", "prepareRunClient" to "client",
+    "runServer" to "server", "prepareRunServer" to "server", "runGameTestServer" to "gametest",
+    "prepareRunGameTestServer" to "gametest")
 val prepareHarness by tasks.registering(Exec::class) {
     commandLine("python3", "-B", "scripts/prepare_harness.py", profile, restartPhase, fixtureSeed, paletteProfile)
+    usesService(runtimeLease)
 }
-tasks.matching { it.name.startsWith("prepareRun") }.configureEach { dependsOn(prepareHarness) }
+tasks.matching { it.name in targetsByTask }.configureEach {
+    dependsOn(prepareHarness)
+    usesService(runtimeLease)
+}
+gradle.taskGraph.whenReady {
+    val names = allTasks.filter { it.project == project }.map { it.name }.toSet()
+    if (names.any { it in setOf("verifyWorld", "verifyFull", "verifyMetropolis") }) {
+        require(profile != "core") { "Native verification requires -Pprofile=structural or visual" }
+        require("runGameTestServer" in names) { "Native verification cannot skip its GameTest server" }
+    }
+    if ("verifyMetropolis" in names) {
+        require(metropolisScenario != "none") { "verifyMetropolis requires an explicit metropolisScenario before any native task runs" }
+    }
+    if ("prepareHarness" in names || names.any { it in targetsByTask }) {
+        require("prepareHarness" in names) { "Native fixtures cannot skip preparation" }
+        val selected = names.mapNotNull(targetsByTask::get).toSet()
+        require(selected.size <= 1) { "Select only one native fixture target per invocation: $selected" }
+        val target = selected.singleOrNull()
+        val requested = providers.environmentVariable("ABYSSAL_PREPARE_TARGET").orNull
+        require(target == null || requested == null || requested == target) {
+            "ABYSSAL_PREPARE_TARGET=$requested disagrees with resolved native fixture target $target"
+        }
+        prepareHarness.get().environment("ABYSSAL_PREPARE_TARGET", target ?: requested ?: "all")
+        // Hold from before preparation until all native witnesses finish, including
+        // failure paths and direct Gradle invocations outside the wrapper.
+        if (!gradle.startParameter.isDryRun) runtimeLease.get().acquire(workRoot)
+    }
+}
 tasks.register("verifyWorld") {
     group="verification"
     doFirst { require(profile != "core") { "verifyWorld requires -Pprofile=structural or visual; native physics cannot be waived" } }

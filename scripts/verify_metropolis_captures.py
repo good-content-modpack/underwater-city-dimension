@@ -6,8 +6,8 @@ import json
 import math
 from pathlib import Path
 import re
-import struct
 import zlib
+from native_png import png_dimensions
 from verify_metropolis import IDENTITY, fields
 from verify_runtime_log import diagnostics
 
@@ -19,50 +19,149 @@ SCENES = tuple((district + '-' + view, 'player-height') for district in DISTRICT
     ('surface-spine-' + str(i), 'player-height') for i in range(3)) + tuple(('overview-sweep-' + str(i), 'overview') for i in range(4))
 
 
-def png_dimensions(path):
-    data = path.read_bytes()
-    if data[:8] != b'\x89PNG\r\n\x1a\n':
-        raise ValueError('Not a native PNG: ' + str(path))
-    offset = 8
-    dimensions = None
-    channels = None
-    compressed = []
-    ended = False
-    while offset < len(data):
-        if offset + 12 > len(data):
-            raise ValueError('Truncated PNG chunk')
-        size, = struct.unpack('>I', data[offset:offset + 4])
-        kind = data[offset + 4:offset + 8]
-        body = data[offset + 8:offset + 8 + size]
-        if len(body) != size or offset + size + 12 > len(data):
-            raise ValueError('Truncated PNG body')
-        crc, = struct.unpack('>I', data[offset + 8 + size:offset + 12 + size])
-        if zlib.crc32(kind + body) != crc:
-            raise ValueError('PNG checksum mismatch')
-        if kind == b'IHDR':
-            if dimensions is not None or size != 13:
-                raise ValueError('Ambiguous PNG dimensions')
-            dimensions = struct.unpack('>II', body[:8])
-            if body[8] != 8 or body[9] not in (2, 6) or body[10:] != b'\0\0\0':
-                raise ValueError('Unexpected native RGB/RGBA PNG format')
-            channels = 4 if body[9] == 6 else 3
-            if not 0 < dimensions[0] <= 4096 or not 0 < dimensions[1] <= 4096:
-                raise ValueError('Unbounded PNG dimensions')
-        elif kind == b'IDAT':
-            compressed.append(body)
-        offset += size + 12
-        if kind == b'IEND':
-            ended = True
-            break
-    if not ended or offset != len(data) or dimensions is None or not compressed:
-        raise ValueError('Incomplete/trailing PNG data')
-    stride = dimensions[0] * channels + 1
-    size = stride * dimensions[1]
-    decoder = zlib.decompressobj()
-    pixels = decoder.decompress(b''.join(compressed), size + 1)
-    if len(pixels) != size or not decoder.eof or decoder.unconsumed_tail or any(pixels[row * stride] > 4 for row in range(dimensions[1])):
-        raise ValueError('Invalid/truncated native PNG pixels')
-    return dimensions
+def finite_number(value):
+    if type(value) not in (int, float) or not math.isfinite(value):
+        raise ValueError('Expected finite capture observation')
+    return value
+
+
+def require_camera_capture(camera, capture, data, png, kind):
+    for key in ('x', 'y', 'z', 'yaw', 'pitch'):
+        observed = finite_number(data.get(key))
+        planned = finite_number(float(camera[key]))
+        delta = observed - planned
+        if abs(math.remainder(delta, 360) if key == 'yaw' else delta) > .001:
+            raise ValueError('Framebuffer camera coordinate differs: ' + key)
+    ticks = data.get('stable_client_ticks')
+    gamma = finite_number(data.get('gamma'))
+    logged_gamma = finite_number(float(capture.get('gamma', 'nan')))
+    filename = Path(capture.get('file', ''))
+    if (type(ticks) is not int or ticks < 160 or str(ticks) != capture.get('stable_ticks')
+            or gamma != logged_gamma or not 0 <= gamma <= .500001
+            or filename.name != png.name or filename.resolve() != png.resolve()
+            or data.get('night_vision') is not False or capture.get('night_vision') != 'false'):
+        raise ValueError('Lighting/stability/file observation differs')
+    if data.get('rendered_first_person_pose') is not True:
+        raise ValueError('Observed first-person framebuffer pose required')
+    if kind == 'player-height' and abs(finite_number(data.get('eye_height')) - 1.62) > .01:
+        raise ValueError('Actual standing-height observation missing')
+
+
+def full_chunk_nbt(payload, chunk_x, chunk_z):
+    """Bounded structural NBT read and full-chunk identity; not generator-version evidence."""
+    view = memoryview(payload)
+    pos = 0
+    remaining_tags = 1_000_000
+    observed = {}
+    sizes = {1: 1, 2: 2, 3: 4, 4: 8, 5: 4, 6: 8}
+
+    def take(size):
+        nonlocal pos
+        if size < 0 or size > len(payload) - pos:
+            raise ValueError('Truncated NBT')
+        start = pos
+        pos += size
+        return view[start:pos]
+
+    def integer(size, signed=True):
+        return int.from_bytes(take(size), 'big', signed=signed)
+
+    def string():
+        # Only vanilla ASCII field names/status are interpreted; other strings may use modified UTF-8.
+        return bytes(take(integer(2, signed=False)))
+
+    def parse(tag, depth):
+        nonlocal remaining_tags
+        remaining_tags -= 1
+        if depth > 64 or remaining_tags < 0:
+            raise ValueError('NBT limits exceeded')
+        if tag in sizes:
+            take(sizes[tag])
+        elif tag in (7, 11, 12):
+            take(integer(4) * {7: 1, 11: 4, 12: 8}[tag])
+        elif tag == 8:
+            take(integer(2, signed=False))
+        elif tag == 9:
+            element = integer(1, signed=False)
+            count = integer(4)
+            if count < 0 or element > 12 or element == 0 and count != 0:
+                raise ValueError('Invalid NBT list')
+            if element in sizes:
+                take(count * sizes[element])
+            elif count <= remaining_tags:
+                for _ in range(count):
+                    parse(element, depth+1)
+            else:
+                raise ValueError('NBT list exceeds bounds')
+        elif tag == 10:
+            while child := integer(1, signed=False):
+                key = string()
+                if depth == 0 and key in (b'xPos', b'zPos', b'DataVersion', b'Status'):
+                    if key in observed or child != (8 if key == b'Status' else 3):
+                        raise ValueError('Duplicate or invalid root chunk field')
+                    observed[key] = string() if child == 8 else integer(4)
+                else:
+                    parse(child, depth+1)
+        else:
+            raise ValueError('Invalid NBT data type')
+
+    try:
+        if integer(1, signed=False) != 10:
+            return False
+        string()  # named root compound (the name is normally empty)
+        parse(10, 0)
+        return (pos == len(payload) and observed.get(b'xPos') == chunk_x and observed.get(b'zPos') == chunk_z
+                and observed.get(b'DataVersion', 0) > 0 and observed.get(b'Status') in (b'full', b'minecraft:full'))
+    except ValueError:
+        return False
+
+
+def allocated_region(path):
+    region = re.fullmatch(r'r\.(0|-?[1-9][0-9]{0,8})\.(0|-?[1-9][0-9]{0,8})\.mca', path.name)
+    if not region or path.is_symlink():
+        return False
+    region_x, region_z = map(int, region.groups())
+    size = path.stat().st_size
+    if size < 12288 or size % 4096:
+        return False
+    with path.open('rb') as stream:
+        locations = stream.read(4096)
+        if len(locations) != 4096:
+            return False
+        allocated = set()
+        readable = False
+        for offset in range(0, len(locations), 4):
+            sector = int.from_bytes(locations[offset:offset+3], 'big')
+            count = locations[offset+3]
+            if sector == 0 and count == 0:
+                continue
+            span = set(range(sector, sector+count))
+            if sector < 2 or not count or sector + count > size // 4096 or allocated & span:
+                return False
+            stream.seek(sector * 4096)
+            header = stream.read(5)
+            if len(header) != 5:
+                return False
+            length = int.from_bytes(header[:4], 'big')
+            compression = header[4]
+            if not 1 <= length <= count * 4096 - 4 or (compression & 127) not in (1, 2, 3):
+                return False
+            allocated.update(span)
+            # An external .mcc stub is not itself a readable region record.
+            if compression & 128 or readable:
+                continue
+            payload = stream.read(length-1)
+            if compression in (1, 2):
+                decoder = zlib.decompressobj(31 if compression == 1 else 15)
+                try:
+                    payload = decoder.decompress(payload, 16 * 1024 * 1024)
+                except zlib.error:
+                    continue
+                if not decoder.eof or decoder.unused_data:
+                    continue
+            slot = offset // 4
+            readable = full_chunk_nbt(payload, region_x * 32 + slot % 32, region_z * 32 + slot // 32)
+        return readable
 
 
 def validate(root, seed, palette='vanilla_core'):
@@ -102,13 +201,8 @@ def validate(root, seed, palette='vanilla_core'):
                 or data.get('seed') != seed or data.get('generator_version') != 12 or data.get('palette_profile') != palette
                 or data.get('dimension') != 'underwater_city:abyssal' or data.get('file') != png.name):
             raise ValueError('Framebuffer receipt identity differs from scene')
-        for key in ('x', 'y', 'z', 'yaw', 'pitch'):
-            if not isinstance(data.get(key), (float, int)) or not math.isfinite(data[key]) or abs(data[key] - float(camera[key])) > .001:
-                raise ValueError('Framebuffer camera coordinate differs: ' + key)
-        if (data.get('night_vision') is not False or not 0 <= data.get('gamma', 9) <= .500001
-                or capture.get('night_vision') != 'false' or not 0 <= float(capture.get('gamma', '9')) <= .500001
-                or data.get('stable_client_ticks', 0) < 160 or int(capture.get('stable_ticks', '0')) < 160
-                or data.get('fixture_tickets') != 0 or data.get('explicit_full_requests') != 0
+        require_camera_capture(camera, capture, data, png, kind)
+        if (data.get('fixture_tickets') != 0 or data.get('explicit_full_requests') != 0
                 or data.get('loading') != 'ordinary-player-tickets-after-camera-relocation'
                 or data.get('traversal_acceptance') is not False or data.get('human_acceptance') is not False):
             raise ValueError('Lighting/stability/scope guard differs')
@@ -118,8 +212,6 @@ def validate(root, seed, palette='vanilla_core'):
                 or data.get('local_mesh_condition') != expected_mesh or data.get('render_dispatcher_idle') is not True
                 or data.get('dry_body_verified') is not (kind == 'player-height')):
             raise ValueError('Actual client cache/local mesh/dispatcher readiness observation missing or wrong scope')
-        if kind == 'player-height' and (abs(data.get('eye_height', 0) - 1.62) > .01 or data.get('dry_body_verified') is not True):
-            raise ValueError('Actual standing-height/dry-body observation missing')
         if png_dimensions(png) != (1280, 720):
             raise ValueError('Framebuffer dimensions differ')
         results.append({'scene': index, 'id': name, 'kind': kind, 'file': str(png),
@@ -127,8 +219,8 @@ def validate(root, seed, palette='vanilla_core'):
     if {path.name for path in out.iterdir()} != expected:
         raise ValueError('Unexpected/stale capture output member')
     regions = root / 'client/structural/saves/metropolis-review-world/dimensions/underwater_city/abyssal/region'
-    if not any(path.stat().st_size > 8192 for path in regions.glob('*.mca')):
-        raise ValueError('No actual ordinary-player-generated persisted v12 region')
+    if not any(allocated_region(path) for path in regions.glob('*.mca') if path.is_file()):
+        raise ValueError('No readable persisted full chunk record in the Abyssal region; generator version is a separate run witness')
     return {'schema': 1, 'source_sha256': source_ids[0], 'seed': seed, 'palette_profile': palette,
             'loading': 'ordinary-player-tickets-after-camera-relocation', 'traversal_acceptance': False,
             'visual_acceptance': False, 'human_acceptance': False, 'captures': results}

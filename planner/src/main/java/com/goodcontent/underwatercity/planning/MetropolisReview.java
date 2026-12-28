@@ -17,7 +17,7 @@ public final class MetropolisReview {
         return switch(kind) { case CIVIC -> "#d8cda8";case RESIDENTIAL -> "#80b9ba";case MANUFACTURING -> "#ce986b";
             case UTILITIES -> "#9d9baf";case EXCHANGE -> "#9abb88";case EXTERIOR_WORKS -> "#bd817d"; };
     }
-    private static String svg(Layout l,int band) {
+    static String svg(Layout l,int band) {
         StringBuilder s=new StringBuilder("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-380 -410 760 810\" width=\"1140\" height=\"1215\"><rect x=\"-380\" y=\"-410\" width=\"760\" height=\"810\" fill=\"#101d2b\"/><g font-family=\"sans-serif\" fill=\"#dde9ed\"><text x=\"-355\" y=\"-377\" font-size=\"19\">ABYSSAL METROPOLIS — Y="+band+"</text><text x=\"-355\" y=\"-352\" font-size=\"11\">Planning diagram, not a Minecraft render • "+l.id()+"</text>");
         Point c=l.center();
         for(District d:l.districts()) {
@@ -35,11 +35,17 @@ public final class MetropolisReview {
             s.append("<line x1=\"").append(r.from().x()-c.x()).append("\" y1=\"").append(r.from().z()-c.z()).append("\" x2=\"").append(r.to().x()-c.x()).append("\" y2=\"").append(r.to().z()-c.z()).append("\" stroke=\"").append(r.kind().equals("primary")?"#e4c269":"#b2dce8").append("\" stroke-width=\"3\"><title>").append(r.id()).append("</title></line>");
         }
         for(Point p:l.verticalShafts()) s.append("<circle cx=\"").append(p.x()-c.x()).append("\" cy=\"").append(p.z()-c.z()).append("\" r=\"6\" fill=\"#f5e7a0\"/><text x=\"").append(p.x()-c.x()+9).append("\" y=\"").append(p.z()-c.z()-8).append("\" font-size=\"8\">STAIRS / TRANSIT</text>");
-        s.append("<text x=\"-355\" y=\"340\" font-size=\"11\">48 parcels • 6 districts • 3 vertical spines • 704-block reserved urban envelope</text><text x=\"-355\" y=\"360\" font-size=\"10\">Gold: primary circulation • blue: district/frontage routes • dim: other depth bands</text></g></svg>\n");
+        s.append("<text x=\"-355\" y=\"340\" font-size=\"11\">48 parcels • 6 districts • 3 vertical spines • ")
+            .append((long) l.bounds().x1()-l.bounds().x0())
+            .append("-block reserved urban envelope</text><text x=\"-355\" y=\"360\" font-size=\"10\">Gold: primary circulation • blue: district/frontage routes • dim: other depth bands</text></g></svg>\n");
         return s.toString();
     }
     private static void write(Path root,String name,String text) throws IOException {
         Files.writeString(root.resolve(name),text,StandardOpenOption.CREATE_NEW);
+    }
+    static void claimDestination(Path root) throws IOException {
+        Files.createDirectories(root.getParent());
+        Files.createDirectory(root);
     }
     public static void main(String[] args) throws Exception {
         if(args.length!=4) throw new IllegalArgumentException("Usage: MetropolisReview NEW_OUTPUT_DIRECTORY SEED REGION_X REGION_Z (diagrams only, no native verdict)");
@@ -48,7 +54,7 @@ public final class MetropolisReview {
         if(Files.exists(root)) throw new IllegalArgumentException("Evidence destination already exists; choose a fresh directory: "+root);
         long seed=Long.parseLong(args[1]);int rx=Integer.parseInt(args[2]),rz=Integer.parseInt(args[3]);
         long t=System.nanoTime();MetropolisPlanner planner=new MetropolisPlanner(seed);MetropolisBlueprint b=planner.blueprint(rx,rz);Layout l=b.layout();
-        Files.createDirectories(root);
+        claimDestination(root);
         for(int y:new int[]{0,64,128}) write(root,"plan-y"+y+".svg",svg(l,y));
         StringBuilder metadata=new StringBuilder("{\n  \"status\":\"candidate-skeleton-not-native-or-visually-accepted\",\n  \"generator_version\":12,\n  \"layout_schema\":1,\n  \"palette\":\"vanilla_core\",\n  \"seed\":"+seed+",\n  \"region\":["+rx+","+rz+"],\n  \"center\":"+point(l.center())+",\n  \"indexed_columns\":"+b.indexedColumns()+",\n  \"placement_count\":"+b.placements().size()+",\n  \"parcels\":[\n");
         metadata.append(l.parcels().stream().map(p->"    {\"id\":"+quote(p.id())+",\"purpose\":"+quote(p.purpose().name())+",\"bounds\":"+box(p.bounds())+",\"floors\":"+p.floors()+",\"entrance\":"+point(p.entrance())+"}").collect(Collectors.joining(",\n")));

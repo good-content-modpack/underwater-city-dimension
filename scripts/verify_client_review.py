@@ -3,19 +3,23 @@
 import re
 import json
 from client_diagnostics import BASE, classifications
-from verify_runtime_log import diagnostics, startup_timing
+from verify_runtime_log import diagnostics, native_messages, startup_timing
 
 
 def findings(text, classified=None):
     issues=[]
-    if text.count('ABYSSAL_REVIEW_NETWORK prefer_ipv6=false')!=1: issues.append('Missing/duplicate native Boolean network preference observation')
-    prepared=re.findall(r'ABYSSAL_REVIEW_PREPARED scene=(\d+) explicit_full_chunks=9 max_in_flight=2',text)
-    if prepared!=[str(i) for i in range(16)]: issues.append('Expected sixteen bounded native preparations')
-    if text.count('ABYSSAL_REVIEW_TICKETS_RELEASED centers=6')!=1: issues.append('Missing/duplicate owned native ticket release')
-    scenes=re.findall(r'ABYSSAL_REVIEW_CAPTURED scene=(\d+) file=.+? dimension=underwater_city:abyssal position=\([^)]+\)',text)
-    if scenes!=[str(i) for i in range(16)]: issues.append('Expected exactly sixteen ordered native scene observations')
-    if text.count('ABYSSAL_REVIEW_COMPLETE captures=16; human visual/gameplay acceptance remains pending')!=1:
-        issues.append('Missing/duplicate native capture completion')
+    tracked = ('NETWORK', 'PREPARED', 'CAPTURED', 'COMPLETE', 'TICKETS_RELEASED')
+    markers = ['ABYSSAL_REVIEW_' + kind for kind in tracked]
+    observed = [message for message in native_messages(text)
+                if any(message == marker or message.startswith(marker + ' ') for marker in markers)]
+    expected = [re.escape('ABYSSAL_REVIEW_NETWORK prefer_ipv6=false')]
+    for scene in range(16):
+        expected.append(re.escape(f'ABYSSAL_REVIEW_PREPARED scene={scene} explicit_full_chunks=9 max_in_flight=2'))
+        expected.append(rf'ABYSSAL_REVIEW_CAPTURED scene={scene} file=.+? dimension=underwater_city:abyssal position=\([^)]+\)')
+    expected += [re.escape('ABYSSAL_REVIEW_COMPLETE captures=16; human visual/gameplay acceptance remains pending'),
+                 re.escape('ABYSSAL_REVIEW_TICKETS_RELEASED centers=6')]
+    if len(observed) != len(expected) or any(not re.fullmatch(pattern, message) for pattern, message in zip(expected, observed)):
+        issues.append('Native network/preparation/capture/completion/ticket-release observations differ from the exact order or scope')
     for item in diagnostics(text, classified):
         if item['blocking']:
             issues.append(f'Blocking native client diagnostic at line {item["line"]}: {item["record"]}')

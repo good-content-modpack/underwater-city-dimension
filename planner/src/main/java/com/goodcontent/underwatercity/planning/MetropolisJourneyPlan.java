@@ -59,8 +59,11 @@ public final class MetropolisJourneyPlan {
         return List.copyOf(plan.goals);
     }
     public static List<Goal> rail(MetropolisBlueprint city,MetropolisBlueprint neighbor) {
-        var a=city.layout().center();var b=neighbor.layout().center();
-        if(a.z()!=b.z()||b.x()-a.x()<900)throw new IllegalArgumentException("Expected real east-neighbor transit");
+        var origin=city.layout();var destination=neighbor.layout();
+        var a=origin.center();var b=destination.center();
+        if(destination.regionZ()!=origin.regionZ()||(long)destination.regionX()-origin.regionX()!=1
+                ||a.z()!=b.z()||(long)b.x()-a.x()<900)
+            throw new IllegalArgumentException("Expected the immediately adjacent east region for transit");
         return List.of(new Goal("rail-entry","WALK",a.x()+.5,-31,a.z()-3.5,"city-0"),
             new Goal("east-board-edge","WALK",a.x()+.5,-31,a.z()-1.5,""),
             new Goal("board-east","BOARD",a.x()+.5,-31,a.z()+.5,""),

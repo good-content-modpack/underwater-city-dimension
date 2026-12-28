@@ -52,7 +52,8 @@ public final class MetropolisSupportDiagnostics {
             }
         } catch(RuntimeException|LinkageError unavailable) {
             // Diagnostic failure must not replace or catch the caller's original FALL/CRUSH throw.
-            log("root="+root.toShortString()+" diagnostic=UNAVAILABLE("+unavailable.getClass().getSimpleName()+")");
+            try {log("root="+root.toShortString()+" diagnostic=UNAVAILABLE("+unavailable.getClass().getSimpleName()+")");}
+            catch(RuntimeException|LinkageError ignored) { /* Preserve the caller's original acceptance failure. */ }
         }
     }
     private static void observe(ServerLevel world,RBPLevel level,BlockPos root,BlockPos pos,ExtendedDirection direction) {

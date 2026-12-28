@@ -11,7 +11,10 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 from work_paths import owned_path
-OUTPUT = owned_path('dependencies')
+
+
+def output_path():
+    return owned_path('dependencies')
 
 def metadata(data):
     mods, requirements = set(), set()
@@ -49,12 +52,13 @@ def selected_artifacts(lock, profile, palette_profile='vanilla_core'):
 def prepare(profile, palette_profile='vanilla_core'):
     lock = json.loads((ROOT / 'dependencies.lock.json').read_text())
     entries = selected_artifacts(lock, profile, palette_profile)
-    OUTPUT.mkdir(parents=True, exist_ok=True)
+    output = output_path()
+    output.mkdir(parents=True, exist_ok=True)
     present = {'minecraft', 'forge', 'underwater_city'}
     required = set()
     paths = []
     for entry in entries:
-        path = OUTPUT / entry['filename']
+        path = output / entry['filename']
         if not path.exists():
             url = f"https://www.cursemaven.com/curse/maven/{entry['id']}-{entry['project']}/{entry['file']}/{entry['id']}-{entry['project']}-{entry['file']}.jar"
             print(f"Fetching {entry['filename']}", flush=True)

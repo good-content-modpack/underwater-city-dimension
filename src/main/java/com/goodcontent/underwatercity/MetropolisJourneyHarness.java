@@ -36,6 +36,7 @@ public final class MetropolisJourneyHarness {
     private static volatile List<MetropolisJourneyPlan.Goal> route=List.of();
     private static volatile boolean entered,finished;
     private static volatile int ackIndex=-1;
+    private static int serverGoal; // Owned only by the integrated server thread.
     private static String mode,source,palette;
     private static Path out;
     private static long seed,startedNs,serverStartedNs,lastFrameNs,frameCount,serverCount,chunkCount,loads,unloads;
@@ -66,10 +67,20 @@ public final class MetropolisJourneyHarness {
         row.addProperty("generator_version",12);row.addProperty("palette_profile",palette);row.addProperty("source_sha256",source);
         row.addProperty("dimension","underwater_city:abyssal");return row;
     }
+    private static void closeStreams() throws IOException {
+        IOException failure=null;
+        for(var writer:streams.values())try {writer.close();}catch(IOException error) {
+            if(failure==null)failure=error;else if(failure!=error)failure.addSuppressed(error);
+        }
+        streams.clear();
+        if(failure!=null)throw failure;
+    }
     private static synchronized void fail(String message) {
         if(finished)return;finished=true;
-        com.mojang.logging.LogUtils.getLogger().error("ABYSSAL_METROPOLIS_JOURNEY_FAIL mode={} index={} reason={}",mode,index,message);
-        try {for(var writer:streams.values())writer.close();if(out!=null){var row=envelope();row.addProperty("status","failed");row.addProperty("index",index);row.addProperty("reason",message);document("failure",row);}}catch(Exception ignored){com.mojang.logging.LogUtils.getLogger().error("Journey failure receipt write failed",ignored);}
+        int observedIndex=ackIndex+1;
+        com.mojang.logging.LogUtils.getLogger().error("ABYSSAL_METROPOLIS_JOURNEY_FAIL mode={} index={} reason={}",mode,observedIndex,message);
+        try {closeStreams();}catch(IOException cleanup){com.mojang.logging.LogUtils.getLogger().error("Journey stream cleanup failed",cleanup);}
+        try {if(out!=null){var row=envelope();row.addProperty("status","failed");row.addProperty("index",observedIndex);row.addProperty("reason",message);document("failure",row);}}catch(Exception ignored){com.mojang.logging.LogUtils.getLogger().error("Journey failure receipt write failed",ignored);}
         var mc=Minecraft.getInstance();mc.execute(()->{keys(mc,false,false);mc.stop();});
     }
     private static void keys(Minecraft mc,boolean forward,boolean shift) {
@@ -96,7 +107,10 @@ public final class MetropolisJourneyHarness {
             if(buttons.size()!=1)throw new IllegalStateException("Ambiguous native experimental confirmation");buttons.get(0).onPress();return;
         }
         if(mc.player==null||mc.level==null||mc.getSingleplayerServer()==null)return;
-        if(entered&&mc.screen!=null)throw new IllegalStateException("Unexpected ordinary journey screen");
+        if(entered&&mc.screen!=null) {
+            if(!clientReady&&mc.screen instanceof net.minecraft.client.gui.screens.ReceivingLevelScreen)return;
+            throw new IllegalStateException("Unexpected ordinary journey screen");
+        }
         if(mc.screen!=null)return;
         if(mc.options.gamma().get()>.500001||mc.player.hasEffect(MobEffects.NIGHT_VISION))throw new IllegalStateException("Journey forbids lighting/vision boost");
         if(!entryRequested) {
@@ -105,16 +119,19 @@ public final class MetropolisJourneyHarness {
         }
         if(!entered||!mc.level.dimension().equals(MetropolisGameTests.DIMENSION))return;
         if(index>=route.size()){keys(mc,false,false);return;}
-        if(!clientReady){if(!near(mc.player.position(),target(route.get(0)),1)||!clientChunkReceived(mc,mc.player.blockPosition()))return;clientReady=true;}
+        if(!clientReady){if(!near(mc.player.position(),target(route.get(0)),1)||!LoadedWalkPath.received(mc.level,mc.player.blockPosition()))return;clientReady=true;}
         if(!mc.player.isAlive()||mc.player.getAbilities().flying||mc.player.getAbilities().mayfly||mc.player.isSpectator()||mc.player.noPhysics)throw new IllegalStateException("Real survival/default abilities violated");
-        if(++ticks>(mode.equals("walk")?36000:18000)||++goalTicks>2400)throw new IllegalStateException("Bounded ordinary waypoint deadline at "+index);
+        // Nominal ~1,012-block rail legs need >=2,530 ticks at vanilla's 0.4 blocks/tick cap.
+        String action=route.get(index).kind();
+        int waypointDeadline=action.equals("EAST")||action.equals("WEST")?4000:2400;
+        if(++ticks>(mode.equals("walk")?36000:18000)||++goalTicks>waypointDeadline)throw new IllegalStateException("Bounded ordinary waypoint deadline at "+index);
         if(previousClient!=null) {double delta=previousClient.distanceTo(mc.player.position());if(delta>4)throw new IllegalStateException("Unexpected client relocation");if(delta<.005)stall++;else stall=0;}
         previousClient=mc.player.position();
         if(stall>600)throw new IllegalStateException("Ordinary input stalled at "+route.get(index).id()+" (no forced-motion fallback)");
         if(ticks%100==0)com.mojang.logging.LogUtils.getLogger().info("ABYSSAL_METROPOLIS_JOURNEY_STAGE mode={} index={} id={} ticks={} x={} y={} z={}",mode,index,route.get(index).id(),goalTicks,mc.player.getX(),mc.player.getY(),mc.player.getZ());
         if(ackIndex==index) {
             keys(mc,false,false);index++;ackRequested=false;goalTicks=0;stall=0;path=List.of();pathIndex=0;replan=0;placementRequested=false;boardAge=0;
-            if(index==route.size())mc.getSingleplayerServer().execute(()->{try {complete();}catch(Exception error){fail(error.toString());}});
+            if(index==route.size())mc.getSingleplayerServer().execute(MetropolisJourneyHarness::complete);
             return;
         }
         if(index>=route.size())return;
@@ -139,9 +156,13 @@ public final class MetropolisJourneyHarness {
         if(!(world.getChunkSource().getGenerator() instanceof MetropolisChunkGenerator generator)||!generator.paletteProfile().id().equals(palette))throw new IllegalStateException("Actual saved generator/palette mismatch");
         var copy=JsonParser.parseString(Files.readString(Path.of("metropolis-copy.json"))).getAsJsonObject();source=copy.get("source_sha256").getAsString();
         if(!source.matches("[a-f0-9]{64}")||copy.get("seed").getAsLong()!=seed||!copy.get("palette_profile").getAsString().equals(palette)||!copy.get("kind").getAsString().equals("client"))throw new IllegalStateException("Journey source provenance mismatch");
-        out=Path.of(System.getProperty("abyssal.metropolisJourney.output")).toAbsolutePath().normalize();
-        if(!out.equals(Path.of("").toAbsolutePath().normalize().getParent().getParent().resolve("metropolis-journey")))throw new IllegalStateException("Journey output outside canonical owned runtime");
-        Files.createDirectories(out);
+        Path candidate=Path.of(System.getProperty("abyssal.metropolisJourney.output")).toAbsolutePath().normalize();
+        if(!candidate.equals(Path.of("").toAbsolutePath().normalize().getParent().getParent().resolve("metropolis-journey")))
+            throw new IllegalStateException("Journey output outside canonical owned runtime");
+        for(Path path=candidate;path!=null;path=path.getParent()) if(Files.isSymbolicLink(path))
+            throw new IllegalStateException("Journey output traverses a symlink: "+path);
+        Files.createDirectories(candidate);
+        out=candidate;
         for(String channel:List.of("server","frames","chunks","goals"))streams.put(channel,Files.newBufferedWriter(out.resolve(channel+".jsonl"),StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE));
         var planner=(MetropolisPlanner)generator.planner();route=mode.equals("walk")?MetropolisJourneyPlan.walk(planner.blueprint(0,0)):MetropolisJourneyPlan.rail(planner.blueprint(0,0),planner.blueprint(1,0));
         var plan=envelope();plan.add("goals",JSON.toJsonTree(route));plan.addProperty("initial_loaded_chunks",0);plan.addProperty("initial_teleports",1);plan.addProperty("copy_receipt_sha256",HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(Path.of("metropolis-copy.json")))));document("plan",plan);
@@ -159,18 +180,12 @@ public final class MetropolisJourneyHarness {
         while(pathIndex<path.size()-1&&near(mc.player.position(),path.get(pathIndex),.3))pathIndex++;
         var next=path.get(pathIndex);mc.player.setYRot((float)Math.toDegrees(Math.atan2(-(next.x-mc.player.getX()),next.z-mc.player.getZ())));mc.player.setXRot(0);keys(mc,true,false);
     }
-    private static boolean clientChunkReceived(Minecraft mc,BlockPos pos) {
-        // ClientLevel.hasChunk/hasChunkAt always report true. FULL,false only observes
-        // packet-backed cache data; it neither requests chunks nor accepts placeholders.
-        var chunk=mc.level.getChunkSource().getChunk(pos.getX()>>4,pos.getZ()>>4,net.minecraft.world.level.chunk.ChunkStatus.FULL,false);
-        return chunk!=null&&!(chunk instanceof net.minecraft.world.level.chunk.EmptyLevelChunk);
-    }
     private static void board(MetropolisJourneyPlan.Goal goal) {
         var mc=Minecraft.getInstance();keys(mc,false,false);
         if(mc.player.getVehicle() instanceof Minecart){acknowledge(goal);return;}
         if(++boardAge>200)throw new IllegalStateException("Native minecart placement/mount did not succeed");
         var rail=BlockPos.containing(goal.x(),goal.y(),goal.z());
-        if(!clientChunkReceived(mc,rail))return;
+        if(!LoadedWalkPath.received(mc.level,rail))return;
         if(!mc.level.getBlockState(rail).is(BlockTags.RAILS)||!mc.level.getFluidState(rail).isEmpty())throw new IllegalStateException("Boarding needs ordinary loaded dry real rail");
         if(mc.player.getEyePosition().distanceTo(Vec3.atCenterOf(rail))>4.5)throw new IllegalStateException("Minecart item outside native interaction reach");
         if(!placementRequested) {
@@ -187,14 +202,16 @@ public final class MetropolisJourneyHarness {
     private static void acknowledge(MetropolisJourneyPlan.Goal goal) {
         var mc=Minecraft.getInstance();keys(mc,false,false);ackRequested=true;int expected=index;
         mc.getSingleplayerServer().execute(()->{try {
+            if(finished)return;
+            if(expected!=serverGoal||!route.get(expected).equals(goal))throw new IllegalStateException("Out of order native goal acknowledgement");
             var player=world.getServer().getPlayerList().getPlayer(playerId);if(player==null)throw new IllegalStateException("Actual server player absent");
             boolean passenger=player.getVehicle() instanceof Minecart;
             boolean ready=switch(goal.kind()) {
                 case "WALK" -> near(player.position(),target(goal),.8)&&player.onGround()&&!player.isPassenger()&&supported(player);
-                case "BOARD" -> passenger;
+                case "BOARD" -> passenger&&nearStation(player.position(),goal,4.5);
                 case "EAST" -> passenger&&player.getX()>=goal.x()-1&&Math.abs(player.getZ()-goal.z())<=2;
                 case "WEST" -> passenger&&player.getX()<=goal.x()+1&&Math.abs(player.getZ()-goal.z())<=2;
-                case "DISMOUNT" -> !player.isPassenger()&&player.onGround()&&supported(player);
+                case "DISMOUNT" -> !player.isPassenger()&&player.onGround()&&supported(player)&&nearStation(player.position(),goal,6);
                 default -> false;
             };
             // Local prediction may precede the ordinary player packet by a tick. Wait,
@@ -203,8 +220,13 @@ public final class MetropolisJourneyHarness {
             if(goal.kind().equals("BOARD")) {boards++;if(legCart!=null&&legCart.equals(player.getVehicle().getUUID()))throw new IllegalStateException("Return needs fresh ordinary cart");legCart=player.getVehicle().getUUID();}
             if(Set.of("EAST","WEST").contains(goal.kind())&&!player.getVehicle().getUUID().equals(legCart))throw new IllegalStateException("Rail leg vehicle changed");
             var row=position(player);row.addProperty("index",expected);row.addProperty("id",goal.id());row.addProperty("kind",goal.kind());row.addProperty("milestone",goal.milestone());append("goals",row);
-            com.mojang.logging.LogUtils.getLogger().info("ABYSSAL_METROPOLIS_JOURNEY_GOAL mode={} index={} id={} kind={} x={} y={} z={}",mode,expected,goal.id(),goal.kind(),player.getX(),player.getY(),player.getZ());ackIndex=expected;
+            com.mojang.logging.LogUtils.getLogger().info("ABYSSAL_METROPOLIS_JOURNEY_GOAL mode={} index={} id={} kind={} x={} y={} z={}",mode,expected,goal.id(),goal.kind(),player.getX(),player.getY(),player.getZ());
+            serverGoal++;ackIndex=expected;
         }catch(Exception error){fail(error.toString());}});
+    }
+    private static boolean nearStation(Vec3 pos,MetropolisJourneyPlan.Goal goal,double radius) {
+        double dx=pos.x-goal.x(),dz=pos.z-goal.z();
+        return dx*dx+dz*dz<=radius*radius&&Math.abs(pos.y-goal.y())<=2;
     }
     private static boolean supported(net.minecraft.server.level.ServerPlayer player) {
         var b=player.getBoundingBox();return world.getBlockCollisions(player,new AABB(b.minX+.01,b.minY-.03,b.minZ+.01,b.maxX-.01,b.minY+.001,b.maxZ-.01)).iterator().hasNext();
@@ -230,7 +252,7 @@ public final class MetropolisJourneyHarness {
             if(!player.isPassenger()) {if(player.onGround()){if(!supported(player))throw new IllegalStateException("Actual native floor support absent");airborne=0;}else airborne++;if(airborne>12||player.fallDistance>1)throw new IllegalStateException("Unexpected ordinary walking fall");}
             if(mode.equals("walk")&&(player.isPassenger()||Math.abs(box.getYsize()-1.8)>.01||Math.abs(box.getXsize()-.6)>.01))throw new IllegalStateException("Default standing body changed");
             if(previousServer!=null){double moved=previousServer.distanceTo(player.position());if(moved>(previousPassenger!=player.isPassenger()?4.5:2))throw new IllegalStateException("Unexpected server position discontinuity");distance+=moved;}previousServer=player.position();previousPassenger=player.isPassenger();
-            var row=position(player);row.addProperty("seq",serverCount);row.addProperty("dry_body",true);row.addProperty("body_clear",true);row.addProperty("index",Math.min(index,route.size()-1));row.addProperty("forge_tick_ns",System.nanoTime()-serverStartedNs);row.addProperty("loaded_chunks",world.getChunkSource().getLoadedChunksCount());
+            var row=position(player);row.addProperty("seq",serverCount);row.addProperty("dry_body",true);row.addProperty("body_clear",true);row.addProperty("index",Math.min(serverGoal,route.size()-1));row.addProperty("forge_tick_ns",System.nanoTime()-serverStartedNs);row.addProperty("loaded_chunks",world.getChunkSource().getLoadedChunksCount());
             if(player.getVehicle() instanceof Minecart cart) {
                 var rail=world.getBlockState(cart.blockPosition());if(!rail.is(BlockTags.RAILS)||!world.getFluidState(cart.blockPosition()).isEmpty())throw new IllegalStateException("Actual minecart left dry native rails");
                 boolean powered=rail.getBlock() instanceof PoweredRailBlock&&rail.getValue(PoweredRailBlock.POWERED);
@@ -250,12 +272,24 @@ public final class MetropolisJourneyHarness {
     }
     @SubscribeEvent public static void loaded(ChunkEvent.Load event){chunk(event,"LOAD");}
     @SubscribeEvent public static void unloaded(ChunkEvent.Unload event){chunk(event,"UNLOAD");}
-    private static synchronized void complete() throws Exception {
+    private static synchronized void complete() {
         if(finished)return;
-        if(index!=route.size()||forwardTicks<100||serverCount<100||frameCount<100||loads<=0||unloads<=0||distance<(mode.equals("walk")?2000:1800)||mode.equals("rail")&&boards!=2)throw new IllegalStateException("Incomplete ordinary journey observations");
-        finished=true;
-        try {for(var writer:streams.values())writer.close();var row=envelope();row.addProperty("status","complete");var actualPlayer=world.getServer().getPlayerList().getPlayer(playerId);if(actualPlayer==null)throw new IllegalStateException("Final actual stats player absent");if(mode.equals("walk")?actualPlayer.getStats().getValue(Stats.CUSTOM.get(Stats.WALK_ONE_CM))-initialWalkStat<180000:actualPlayer.getStats().getValue(Stats.CUSTOM.get(Stats.MINECART_ONE_CM))-initialRailStat<180000)throw new IllegalStateException("Real vanilla movement stats did not record journey distance");row.addProperty("walk_stat_cm",actualPlayer.getStats().getValue(Stats.CUSTOM.get(Stats.WALK_ONE_CM)));row.addProperty("minecart_stat_cm",actualPlayer.getStats().getValue(Stats.CUSTOM.get(Stats.MINECART_ONE_CM)));row.addProperty("goals",route.size());row.addProperty("server_samples",serverCount);row.addProperty("frame_samples",frameCount);row.addProperty("chunk_events",chunkCount);row.addProperty("loads",loads);row.addProperty("unloads",unloads);row.addProperty("distance",distance);row.addProperty("forward_ticks",forwardTicks);row.addProperty("client_ticks",ticks);row.addProperty("initial_teleports",1);row.addProperty("explicit_full_requests",0);row.addProperty("forced_chunks",0);row.addProperty("boards",boards);row.addProperty("ordinary_loading",true);row.addProperty("human_acceptance",false);document("completion",row);
-        }catch(Exception error){finished=false;throw error;}
+        try {
+            if(serverGoal!=route.size()||forwardTicks<100||serverCount<100||frameCount<100||loads<=0||unloads<=0||distance<(mode.equals("walk")?2000:1800)||mode.equals("rail")&&boards!=2)
+                throw new IllegalStateException("Incomplete ordinary journey observations");
+            var actualPlayer=world.getServer().getPlayerList().getPlayer(playerId);
+            if(actualPlayer==null)throw new IllegalStateException("Final actual stats player absent");
+            int walk=actualPlayer.getStats().getValue(Stats.CUSTOM.get(Stats.WALK_ONE_CM));
+            int rail=actualPlayer.getStats().getValue(Stats.CUSTOM.get(Stats.MINECART_ONE_CM));
+            if((mode.equals("walk")?walk-initialWalkStat:rail-initialRailStat)<180000)
+                throw new IllegalStateException("Real vanilla movement stats did not record journey distance");
+            var row=envelope();row.addProperty("status","complete");
+            row.addProperty("walk_stat_cm",walk);row.addProperty("minecart_stat_cm",rail);
+            row.addProperty("goals",route.size());row.addProperty("server_samples",serverCount);row.addProperty("frame_samples",frameCount);row.addProperty("chunk_events",chunkCount);row.addProperty("loads",loads);row.addProperty("unloads",unloads);row.addProperty("distance",distance);row.addProperty("forward_ticks",forwardTicks);row.addProperty("client_ticks",ticks);row.addProperty("initial_teleports",1);row.addProperty("explicit_full_requests",0);row.addProperty("forced_chunks",0);row.addProperty("boards",boards);row.addProperty("ordinary_loading",true);row.addProperty("human_acceptance",false);
+            closeStreams();
+            document("completion",row);
+            finished=true;
+        }catch(Exception error){fail(error.toString());return;}
         com.mojang.logging.LogUtils.getLogger().info("ABYSSAL_METROPOLIS_JOURNEY_COMPLETE mode={} seed={} version=12 palette_profile={} goals={} initial_teleports=1 forced_chunks=0 explicit_full_requests=0 ordinary_loading=true human_acceptance=false",mode,seed,palette,route.size());
         Minecraft.getInstance().execute(()->{keys(Minecraft.getInstance(),false,false);Minecraft.getInstance().stop();});
     }

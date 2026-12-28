@@ -6,7 +6,22 @@ import java.util.*;
 public final class MetropolisJourneyContracts {
     private static int checks;
     private static void check(boolean result,String message) {checks++;if(!result)throw new AssertionError(message);}
+    static void checkEastNeighborAdmission() {
+        var planner=new MetropolisPlanner(7182);
+        var city=planner.blueprint(0,0);
+        check(MetropolisJourneyPlan.rail(city,planner.blueprint(1,0)).size()==9,"adjacent east itinerary retained");
+        for(var region:List.of(new int[]{2,0},new int[]{1,1})) {
+            try {
+                MetropolisJourneyPlan.rail(city,planner.blueprint(region[0],region[1]));
+            } catch(IllegalArgumentException expected) {
+                check(expected.getMessage().contains("immediately adjacent east region"),"correct non-neighbor diagnostic");
+                continue;
+            }
+            throw new AssertionError("accepted nonneighbor "+Arrays.toString(region));
+        }
+    }
     public static void main(String[] args) {
+        checkEastNeighborAdmission();
         var expected=List.of("spine-central","band-0","district-manufacturing","district-utilities","spine-west","band-64","district-civic","district-exchange","spine-central-upper","band-128","district-residential","district-exterior_works","spine-east","surface-overlook");
         for(long seed:new long[]{7182,0,-1,Long.MIN_VALUE,Long.MAX_VALUE}) {
             var planner=new MetropolisPlanner(seed);var city=planner.blueprint(0,0);var neighbor=planner.blueprint(1,0);var c=city.layout().center();

@@ -31,7 +31,7 @@ public final class HarnessTestReporter implements TestReporter {
         }
         event.register(owner);
     }
-    private static String identity(GameTestInfo info) { return IDENTITIES.getOrDefault(info.getTestName(),info.getTestName()); }
+    private static String identity(GameTestInfo info) { return IDENTITIES.getOrDefault(info.getTestName(),"unregistered:"+info.getTestName()); }
     public static void install() {
         if(Boolean.getBoolean("abyssal.harness")) GlobalTestReporter.replaceWith(new HarnessTestReporter());
     }

@@ -79,25 +79,12 @@ public final class GenerationGameTests {
         var a=level.getChunkSource().getChunkFuture(cx,cz,ChunkStatus.FULL,true);
         var b=level.getChunkSource().getChunkFuture(cx+1,cz,ChunkStatus.FULL,true);
         byte[][] expected={planner.chunk(cx,cz).rasterize(cx,cz),planner.chunk(cx+1,cz).rasterize(cx+1,cz)};
-        int[] cursor={0},arenaCursor={0},removed={0}; boolean[] finished={false};
-        var arena=new java.util.ArrayDeque<java.util.concurrent.CompletableFuture<com.mojang.datafixers.util.Either<net.minecraft.world.level.chunk.ChunkAccess,net.minecraft.server.level.ChunkHolder.ChunkLoadingFailure>>>();
+        int[] cursor={0}; boolean[] finished={false};
         helper.onEachTick(()->{
             if(finished[0]) return;
             try {
-                // Prepare authored empty test terrain asynchronously, not via a long main-thread
-                // BeforeBatch stall. Otherwise vanilla template clearing encounters village DUMMY NBT.
-                while(arena.size()<2&&arenaCursor[0]<200) {
-                    int index=arenaCursor[0]++;
-                    arena.add(helper.getLevel().getChunkSource().getChunkFuture(index/5,index%5,ChunkStatus.FULL,true));
-                }
-                if(!arena.isEmpty()&&arena.peek().isDone()) {
-                    var chunk=arena.remove().join().left().orElseThrow();
-                    for(BlockPos pos:java.util.Set.copyOf(chunk.getBlockEntitiesPos())) {
-                        FixturePlacement.set(helper.getLevel(),pos,net.minecraft.world.level.block.Blocks.AIR.defaultBlockState()); removed[0]++;
-                    }
-                }
-                if(arenaCursor[0]<200||!arena.isEmpty()||!a.isDone()||!b.isDone()) return;
-                if(cursor[0]==0) com.mojang.logging.LogUtils.getLogger().info("Prepared empty native fixture arena asynchronously; generated container cells cleared={}",removed[0]);
+                // This comparison owns only the two requested city chunks and never edits the GameTest arena.
+                if(!a.isDone()||!b.isDone()) return;
                 var chunks=new net.minecraft.world.level.chunk.ChunkAccess[]{a.join().left().orElseThrow(),b.join().left().orElseThrow()};
                 for(int n=0;n<4096&&cursor[0]<2*expected[0].length;n++,cursor[0]++) {
                     int which=cursor[0]/expected[0].length,index=cursor[0]%expected[0].length;

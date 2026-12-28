@@ -2,11 +2,15 @@
 """Synthetic retained fresh-writer/copy-reader contracts, never native acceptance."""
 import contextlib
 import io
+import os
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
 import verify_restart as driver
+import prepare_harness as harness
+from work_paths import work_root
 # Retained adversarial fixtures must not poison a real managed runtime tree.
 BASE = Path.home() / '.tmp/abyssal-synthetic-evidence'
 
@@ -18,8 +22,8 @@ def fixture():
 
 
 class RestartContracts(unittest.TestCase):
-    def exercise(self, changed_source=False, changed_marker=False):
-        out = fixture()
+    def exercise(self, changed_source=False, changed_marker=False, out=None):
+        out = fixture() if out is None else out
         marker = out / 'gametest/structural/restart-marker.dat'
         phases = []
         snapshots = {}
@@ -115,6 +119,24 @@ class RestartContracts(unittest.TestCase):
                 with self.assertRaises((ValueError, RuntimeError)):
                     driver.copy_writer(out / 'new-reader')
             self.assertFalse((out / 'new-reader').exists())
+
+    def test_legacy_read_admission_is_bound_to_writer_and_designated_reader(self):
+        writer = work_root(str(fixture()))
+        self.exercise(out=writer)
+        reader = next(writer.glob('restart-reader-*'))
+        dest = reader / 'gametest/structural'
+        harness.validate_legacy_restart(reader, dest)
+
+        relocated = work_root(str(fixture()))
+        shutil.copytree(dest, relocated / 'gametest/structural')  # Only synthetic test bytes.
+        env = {'ABYSSAL_ACCEPT_EULA': 'true', 'ABYSSAL_PREPARE_TARGET': 'gametest'}
+        with patch.object(harness, 'BASE', relocated), patch.object(harness, 'prepare') as prepare, patch.dict(os.environ, env):
+            with self.assertRaisesRegex(RuntimeError, 'not designated'):
+                harness.prepare_inputs('structural', 'read')
+            prepare.assert_not_called()
+        (writer / 'restart-write.log').write_text('different synthetic writer log')
+        with self.assertRaisesRegex(RuntimeError, 'writer log differs'):
+            harness.validate_legacy_restart(reader, dest)
 
     def test_changed_candidate_rejected(self):
         with self.assertRaisesRegex(RuntimeError, 'candidate changed'):

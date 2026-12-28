@@ -31,11 +31,23 @@ class PinnedStartupDiagnostics(unittest.TestCase):
         value=('WARN','net.minecraftforge.fml.loading.moddiscovery.ModFileParser/LOADING',message)
         with patch('pathlib.Path.is_file',return_value=True),patch('pathlib.Path.read_bytes',return_value=b'verified test input'),patch('startup_diagnostics.hashlib.sha1',return_value=Mock(hexdigest=lambda:sha)):
             self.assertEqual(1,len(classified_lines(line(value))))
+            self.assertEqual({},classified_lines(line(value)+'\n'+line(value)))
             self.assertEqual({},classified_lines(line(('ERROR',value[1],message))))
             self.assertEqual({},classified_lines(line((value[0],value[1],message.replace('47.4.13','47.4.99')))))
             self.assertEqual({},classified_lines(line((value[0],value[1],message.replace(str(BASE),'/foreign/root')))))
         with patch('pathlib.Path.is_file',return_value=True),patch('pathlib.Path.read_bytes',return_value=b'corrupt'):
             self.assertEqual({},classified_lines(line(value)))
+    def test_union_resource_uses_exact_basename_and_single_observation(self):
+        name='forge-1.20.1-47.4.13_mapped_official_1.20.1.jar'
+        path=BASE/'gradle-home'/'cache'/name
+        def warning(path):
+            return line(('WARN','net.minecraft.server.packs.VanillaPackResourcesBuilder/',
+                         f"Assets URL 'union:{path}%231!/assets/.mcassetsroot' uses unexpected schema"))
+        with patch('pathlib.Path.is_file',return_value=True):
+            exact=warning(path)
+            self.assertEqual(1,len(classified_lines(exact)))
+            self.assertEqual({},classified_lines(exact+'\n'+exact))
+            self.assertEqual({},classified_lines(warning(path.with_name('other'+name))))
     def test_diagnostics_cannot_waive_failed_tests_dummy_or_lag(self):
         text='\n'.join(line(v) for group in optional_groups() for v in group)
         classifications=classified_lines(text,True)

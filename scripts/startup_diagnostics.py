@@ -7,7 +7,7 @@ from collections import Counter
 import hashlib
 from pathlib import Path
 import re
-from prepare_dependencies import OUTPUT
+from prepare_dependencies import output_path
 
 C2ME_SHA1='f70f85cfd8bfdc94bf608c7f527bb5f1fa8d1776'
 from work_paths import work_root
@@ -21,7 +21,7 @@ FORGE_LIBRARIES={
 PREFIX=re.compile(r'^\[(?:\d{2}:\d{2}:\d{2}|\d{2}[A-Z][a-z]{2}\d{4} \d{2}:\d{2}:\d{2}\.\d{3})\] \[main/(WARN|ERROR)\] \[([^\]]+)\]: (.+)$')
 
 def verified_c2me():
-    path=OUTPUT/'c2meF-0.2.0+alpha.13-all.jar'
+    path=output_path()/'c2meF-0.2.0+alpha.13-all.jar'
     return path.is_file() and hashlib.sha1(path.read_bytes()).hexdigest()==C2ME_SHA1
 
 def optional_groups():
@@ -59,7 +59,7 @@ def classified_lines(text, c2me_verified=False, client=False):
                 for index,value in parsed:
                     if value in group and value[0]=='WARN': accepted[index]='pinned C2ME absent-target startup probe'
     for index,(severity,logger,message) in parsed:
-        if severity!='WARN': continue
+        if severity!='WARN' or counts[severity,logger,message]!=1: continue
         if logger=='net.minecraftforge.fml.loading.moddiscovery.ModFileParser/LOADING' and '[main/' in lines[index-1]:
             match=re.fullmatch(r'Mod file (.+)/net\.minecraftforge/(javafmllanguage|lowcodelanguage|mclanguage|fmlcore)/1\.20\.1-47\.4\.13/([a-f0-9]{1,40})/([^/]+) is missing mods\.toml file',message)
             if match:
@@ -71,6 +71,7 @@ def classified_lines(text, c2me_verified=False, client=False):
             match=re.fullmatch(r"Assets URL 'union:(.+forge-1\.20\.1-47\.4\.13_mapped_official_1\.20\.1\.jar)%23[0-9]+!/(assets|data)/\.mcassetsroot' uses unexpected schema",message)
             if match:
                 path=Path(match[1]); allowed=[BASE/'gradle-home',Path(__file__).resolve().parents[1]/'build/fg_cache']
-                if path.is_file() and any(path.resolve().is_relative_to(root.resolve()) for root in allowed):
+                if (path.name=='forge-1.20.1-47.4.13_mapped_official_1.20.1.jar' and path.is_file()
+                        and any(path.resolve().is_relative_to(root.resolve()) for root in allowed)):
                     accepted[index]='Forge secure userdev union-resource URL diagnostic'
     return accepted

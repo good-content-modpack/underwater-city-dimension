@@ -59,6 +59,22 @@ class MetropolisNativeContracts(unittest.TestCase):
                 with self.subTest(scenario=scenario, missing=field), self.assertRaises(ValueError):
                     validate(fixture_log(scenario).replace(field,''),scenario,7182)
 
+    def test_conflicting_palette_record_and_wrong_native_name_are_not_filtered_away(self):
+        original = raw_native_log()
+        conflicting = original + 'ABYSSAL_METROPOLIS_PALETTE profile=vanilla_core version=11 seed=7182 verified=false\n'
+        wrong_name = original.replace('native_id=metropolisgenerationcontract', 'native_id=' + TEST_ID)
+        for text in (conflicting, wrong_name, original.replace('verified=true', 'verified=trueX')):
+            with self.assertRaises(ValueError):
+                validate_native_witness(text, 'bootstrap', 7182)
+
+    def test_restart_witness_requires_distinct_signed_long_edit_positions(self):
+        source = raw_native_log('restart-read')
+        self.assertEqual('-9223372036854775808', validate_native_witness(
+            source.replace('edited=123', 'edited=-9223372036854775808'), 'restart-read', 7182)['edited'])
+        for value in ('', '456', '+5', '01', '9223372036854775808'):
+            with self.assertRaises(ValueError):
+                validate_native_witness(source.replace('edited=123', 'edited=' + value), 'restart-read', 7182)
+
     def test_all_exact_scenarios_and_explicit_palettes(self):
         for scenario in SCENARIOS:
             for palette in ('vanilla_core', 'authored_modded'):
@@ -388,6 +404,25 @@ class MetropolisNativeContracts(unittest.TestCase):
             download.assert_not_called()
         self.assertFalse((base / 'gametest').exists())
 
+    @staticmethod
+    def release_lock_holder(process):
+        try:
+            process.communicate('x', timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.communicate()
+            raise
+
+    def test_stalled_synthetic_lock_holder_is_killed_and_reaped(self):
+        from unittest.mock import Mock, call
+        failure = subprocess.TimeoutExpired('synthetic lock holder', 5)
+        process = Mock()
+        process.communicate.side_effect = [failure, ('', '')]
+        with self.assertRaises(subprocess.TimeoutExpired) as caught:
+            self.release_lock_holder(process)
+        self.assertIs(failure, caught.exception)
+        self.assertEqual([call.communicate('x', timeout=5), call.kill(), call.communicate()], process.mock_calls)
+
     def test_live_writer_session_lock_refused_without_copy(self):
         source, target, receipt, log, base = self.make_writer()
         code = ('import fcntl,os,sys\nfd=os.open(sys.argv[1],os.O_RDWR)\n'
@@ -402,7 +437,7 @@ class MetropolisNativeContracts(unittest.TestCase):
             self.assertFalse(target.exists())
             self.assertFalse(receipt.exists())
         finally:
-            process.communicate('x', timeout=5)
+            self.release_lock_holder(process)
 
     def test_explicit_fresh_root_and_prior_eula_are_required(self):
         out = fixture() / 'runtime'

@@ -6,7 +6,7 @@ import struct
 import tempfile
 import unittest
 import zlib
-from verify_metropolis_captures import SCENES, validate, png_dimensions
+from verify_metropolis_captures import SCENES, allocated_region, full_chunk_nbt, validate, png_dimensions
 
 
 def png(width=1280, height=720):
@@ -16,6 +16,14 @@ def png(width=1280, height=720):
     # Deliberately synthetic black fixture; never presented as a real render.
     pixels = zlib.compress((b'\0' + b'\0\0\0\xff' * width) * height)
     return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', header) + chunk(b'IDAT', pixels) + chunk(b'IEND', b'')
+
+
+def chunk_body(x, z, status=b'minecraft:full'):
+    def text(value):
+        return struct.pack('>H', len(value)) + value
+    ints = [(b'DataVersion', 3465), (b'xPos', x), (b'zPos', z)]
+    return (b'\x0a\x00\x00' + b''.join(b'\x03' + text(key) + struct.pack('>i', value) for key, value in ints)
+            + b'\x08' + text(b'Status') + text(status) + b'\0')
 
 
 def fixture():
@@ -34,6 +42,7 @@ def fixture():
                 'file': file, 'x': 1.5, 'y': 1, 'z': -2.5, 'yaw': 90, 'pitch': 4,
                 'eye_height': 1.62, 'gamma': .5, 'night_vision': False, 'stable_client_ticks': 160,
                 'client_loaded_radius': 2, 'client_loaded_chunks': 25, 'render_dispatcher_idle': True,
+                'rendered_first_person_pose': True,
                 'local_mesh_condition': 'body-floor-compiled' if kind == 'player-height' else 'not-applicable-overview',
                 'fixture_tickets': 0, 'explicit_full_requests': 0, 'loading': 'ordinary-player-tickets-after-camera-relocation',
                 'traversal_acceptance': False, 'human_acceptance': False, 'dry_body_verified': kind == 'player-height'}
@@ -43,9 +52,11 @@ def fixture():
     lines += [f'ABYSSAL_METROPOLIS_CAPTURE_COMPLETE seed=7182 version=12 captures={len(SCENES)} forced_chunks=0 explicit_full_requests=0 traversal=false human_acceptance=false', 'BUILD SUCCESSFUL']
     (root / 'metropolis-client.log').write_text('\n'.join(lines) + '\n')
     (root / 'metropolis-bootstrap-result.json').write_text(json.dumps({'source_sha256': 'a' * 64, 'seed': '7182', 'palette_profile': 'vanilla_core'}))
-    region = root / 'client/structural/saves/metropolis-review-world/dimensions/underwater_city/abyssal/region/test.mca'
+    region = root / 'client/structural/saves/metropolis-review-world/dimensions/underwater_city/abyssal/region/r.0.-1.mca'
     region.parent.mkdir(parents=True)
-    region.write_bytes(b'SYNTHETIC unit-test region-size fixture\n' + b'\0' * 8193)
+    payload = b'\x02' + zlib.compress(chunk_body(0, -32))  # Synthetic NBT, not a saved Minecraft chunk.
+    record = struct.pack('>I', len(payload)) + payload
+    region.write_bytes((b'\0\0\x02\x01' + b'\0' * 8188) + record.ljust(4096, b'\0'))
     return root
 
 
@@ -59,7 +70,7 @@ class MetropolisCaptureContracts(unittest.TestCase):
         self.assertFalse(result['traversal_acceptance'])
 
     def test_wrong_or_duplicate_native_captures_refused(self):
-        for change in ('duplicate', 'version', 'seed', 'fixture', 'gamma', 'completion'):
+        for change in ('duplicate', 'version', 'seed', 'fixture', 'gamma', 'stable', 'filename', 'completion'):
             root = fixture();path = root / 'metropolis-client.log';text = path.read_text()
             if change == 'duplicate':
                 text += next(line for line in text.splitlines() if 'ABYSSAL_METROPOLIS_CAPTURE scene=0 ' in line) + '\n'
@@ -70,20 +81,50 @@ class MetropolisCaptureContracts(unittest.TestCase):
             elif change == 'fixture':
                 text = text.replace('forced_chunks=0', 'forced_chunks=9')
             elif change == 'gamma':
-                text = text.replace('gamma=0.5', 'gamma=1.0')
+                text = text.replace('gamma=0.5', 'gamma=0.4')
+            elif change == 'stable':
+                text = text.replace('stable_ticks=160', 'stable_ticks=161')
+            elif change == 'filename':
+                text = text.replace('/00-civic-frontage.png', '/wrong.png')
             else:
                 text = text.replace('CAPTURE_COMPLETE', 'NOT_COMPLETE')
             path.write_text(text)
             with self.subTest(change=change), self.assertRaises(ValueError):
                 validate(root, 7182)
 
+    def test_region_witness_needs_aligned_allocated_record(self):
+        root = fixture()
+        path = next(root.rglob('*.mca'))
+        content = path.read_bytes()
+        self.assertTrue(allocated_region(path))
+        for bad in (b'\0' * len(content), content[:-1], b'\0\0\x03\x01' + content[4:],
+                    content[:4] * 2 + content[8:], content[:8197] + b'\0' * (len(content) - 8197)):
+            path.write_bytes(bad)
+            self.assertFalse(allocated_region(path))
+
+    def test_record_requires_complete_nbt_full_status_and_matching_slot_coordinates(self):
+        body = chunk_body(-32, 16)
+        self.assertTrue(full_chunk_nbt(body, -32, 16))
+        self.assertFalse(full_chunk_nbt(body, -31, 16))
+        self.assertFalse(full_chunk_nbt(body[:-1], -32, 16))
+        self.assertFalse(full_chunk_nbt(body + b'\0', -32, 16))
+        self.assertFalse(full_chunk_nbt(chunk_body(-32, 16, b'minecraft:noise'), -32, 16))
+        self.assertFalse(full_chunk_nbt(b'\x0a\0\0\0', -32, 16))
+
     def test_metadata_pose_lighting_height_dryness_scope_bound_to_native(self):
         for key, value in (('dimension', 'underwater_city:metropolis_preview'), ('x', 2000), ('night_vision', True), ('gamma', 1), ('eye_height', 0),
                            ('dry_body_verified', False), ('human_acceptance', True), ('palette_profile', 'authored_modded'),
-                           ('explicit_full_requests', 9), ('stable_client_ticks', 159)):
+                           ('explicit_full_requests', 9), ('stable_client_ticks', 159), ('stable_client_ticks', float('nan')),
+                           ('eye_height', float('nan')), ('rendered_first_person_pose', False)):
             root = fixture();path = root / 'metropolis-captures/00-civic-frontage.json';data = json.loads(path.read_text());data[key] = value;path.write_text(json.dumps(data))
             with self.subTest(key=key), self.assertRaises(ValueError):
                 validate(root, 7182)
+
+    def test_nonfinite_native_camera_pose_refused(self):
+        root = fixture(); log = root / 'metropolis-client.log'
+        log.write_text(log.read_text().replace('x=1.5', 'x=NaN', 1))
+        with self.assertRaisesRegex(ValueError, 'finite'):
+            validate(root, 7182)
 
     def test_real_cache_and_mesh_readiness_fields_required_and_strict(self):
         root = fixture();path = root / 'metropolis-captures/00-civic-frontage.json'

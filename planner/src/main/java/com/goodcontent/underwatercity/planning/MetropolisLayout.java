@@ -12,6 +12,10 @@ public final class MetropolisLayout {
     public enum Facing { EAST, WEST, NORTH, SOUTH }
     public record Parcel(String id, String districtId, Purpose purpose, Facing facing, Box bounds,
                          int floors, int floorHeight, boolean damaged) {
+        public Parcel {
+            if(facing!=Facing.WEST&&facing!=Facing.EAST)
+                throw new IllegalArgumentException("Parcel entrances are authored only on east and west faces");
+        }
         public Point entrance() {
             return new Point(facing == Facing.WEST ? bounds.x0() : bounds.x1()-1,
                     bounds.y0()+1, (bounds.z0()+bounds.z1()-1)/2);

@@ -5,11 +5,36 @@ from functools import lru_cache
 import grp
 import os
 import pwd
+import re
 import stat
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OWNER = 'underwater-city-dimension-runtime-v1\n'
+FLITE_COMMIT = 'e9e2e37c329dbe98bfeb27a1828ef9a71fa84f88'
+FLITE_LIBRARY = re.compile(r'libflite(?:_[A-Za-z0-9_]+)?\.so(?:\.\d+)*')
+
+
+def require_absent(*paths):
+    """No evidence/save may be silently reused, truncated, moved or pruned."""
+    for path in paths:
+        if path.exists() or path.is_symlink():
+            raise FileExistsError(f'Refusing existing world/capture/log evidence: {path}; choose a NEW owned ABYSSAL_WORK_ROOT. Existing bytes are retained.')
+
+
+def flite_link(child, native):
+    if not child.is_relative_to(native) or not FLITE_LIBRARY.fullmatch(child.name):
+        return False
+    directory = child.parent.relative_to(native).parts
+    if directory != ('flite-runtime', 'lib') and not (len(directory) == 4
+            and directory[:2] == ('flite-' + FLITE_COMMIT, 'build') and directory[3] == 'lib'):
+        return False
+    try:
+        target = child.resolve(strict=True)
+        return (target.parent == child.parent and FLITE_LIBRARY.fullmatch(target.name) is not None
+                and target.is_file())
+    except (OSError, RuntimeError):
+        return False
 
 
 def no_symlinks(path):
@@ -99,7 +124,7 @@ def work_root(value=None):
         for name in files:
             child = base / name
             if child.is_symlink():
-                if child.is_relative_to(native) and '.so' in child.name and child.resolve().is_relative_to(native):
+                if flite_link(child, native):
                     continue
                 raise ValueError(f'Unsafe symlink in runtime path: {child}; choose a new owned root')
             info = child.stat()

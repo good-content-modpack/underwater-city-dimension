@@ -110,11 +110,12 @@ public class AbyssalChunkGenerator extends ChunkGenerator {
     @Override public int getMinY() { return CityPlanner.MIN_Y; }
     @Override public NoiseColumn getBaseColumn(int x,int z,LevelHeightAccessor height,RandomState random) {
         int cx=Math.floorDiv(x,16),cz=Math.floorDiv(z,16);
-        byte[] data=planner().chunk(cx,cz).rasterize(cx,cz);
-        BlockState[] out=new BlockState[getGenDepth()];
-        for(int y=getMinY();y<CityPlanner.MAX_Y;y++) {
-            byte m=data[CityPlanner.index(Math.floorMod(x,16),y,Math.floorMod(z,16))];
-            out[y-getMinY()]=m<0?background(y):materialState(CityPlanner.Material.values()[m]);
+        byte[] data=planner().chunk(cx,cz).rasterizeColumn(x,z);
+        CityPlanner.Material[] palette=CityPlanner.Material.values();
+        BlockState[] out=new BlockState[data.length];
+        for(int i=0;i<out.length;i++) {
+            byte m=data[i];
+            out[i]=m<0?background(getMinY()+i):materialState(palette[m]);
         }
         return new NoiseColumn(getMinY(),out);
     }

@@ -7,17 +7,21 @@ from pathlib import Path
 from check_completeness import ROOT,inspect_scenarios
 
 def scenario(identifier,root=ROOT):
-    rows,_=inspect_scenarios(json.loads((root/'harness/scenarios.json').read_text()),root)
+    rows,gaps=inspect_scenarios(json.loads((root/'harness/scenarios.json').read_text()),root)
     if identifier not in rows: raise ValueError('Unknown authored scenario '+identifier)
     row=rows[identifier]
-    if not row['implemented'] or not row['tests']: raise ValueError('Scenario is not executable '+identifier)
+    affected=[gap for gap in gaps if gap.startswith(identifier+': ')]
+    if row.get('retired',False) or not row['implemented'] or not row['tests'] or not row['bindings'] or affected:
+        raise ValueError('Scenario is not executable '+identifier + (': ' + '; '.join(affected) if affected else ''))
     native=set()
+    has_native_binding=False
     for name in row['bindings']:
         path=root/name
         if path.name.endswith('GameTests.java'):
+            has_native_binding=True
             methods=re.findall(r'@GameTest\([^)]*\)\s*public\s+static\s+void\s+(\w+)\s*\(',path.read_text())
             native.update((path.stem+'.'+method).lower() for method in methods)
-    if native and native!=set(row['tests']): raise ValueError('Native GameTest identities differ from authored scenario '+identifier)
+    if has_native_binding and native!=set(row['tests']): raise ValueError('Native GameTest identities differ from authored scenario '+identifier)
     return row
 
 if __name__=='__main__':

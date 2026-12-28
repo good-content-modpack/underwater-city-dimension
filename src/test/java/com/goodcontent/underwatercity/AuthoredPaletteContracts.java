@@ -54,6 +54,13 @@ public final class AuthoredPaletteContracts {
         String message = AuthoredPaletteSpec.failure(authored, art.get("INDUSTRIAL_CLADDING"), "unknown property; allowed=[axis]");
         for (String part : new String[]{"authored_modded", "industrial_frame_skin", "createdeco:industrial_iron_sheet_metal", "509285/6373226", "allowed=[axis]", "before placement", "No substitution"})
             check(message.contains(part), "actionable failure field " + part);
+        String unpinned = AuthoredPaletteSpec.failure(authored,
+                new AuthoredPaletteSpec.StateSpec("probe", "underwater_city:deliberately_absent_palette_probe", Map.of(), true),
+                "not registered");
+        check(unpinned.contains("pin=unpinned namespace underwater_city") && !unpinned.contains("Minecraft 1.20.1"),
+                "unknown mod namespace never points to the Minecraft pin");
+        check(AuthoredPaletteSpec.failure(vanilla, core.get("FRAME_CORE"), "not registered").contains("pin=Minecraft 1.20.1"),
+                "known vanilla namespace retains Minecraft pin guidance");
         var signs = AuthoredPaletteSpec.signs(vanilla);
         check(signs.size() == 4, "separate four-sign group");
         check(signs.equals(AuthoredPaletteSpec.signs(authored)), "identical vanilla signs in both profiles");

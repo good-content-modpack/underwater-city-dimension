@@ -7,26 +7,42 @@ import shutil
 from pathlib import Path
 import subprocess
 import tarfile
+import tempfile
 import urllib.request
 
-from work_paths import owned_path
-BASE = owned_path('native-deps')
-COMMIT = 'e9e2e37c329dbe98bfeb27a1828ef9a71fa84f88'
+from work_paths import FLITE_COMMIT as COMMIT, owned_path
 SHA256 = '1eebf476797cea10b4706cfbb9db9ba34f7b8ccb1fe7e0069b0b7528e0b0be46'
 URL = 'https://codeload.github.com/festvox/flite/tar.gz/' + COMMIT
 
 
-def prepare():
-    BASE.mkdir(parents=True, exist_ok=True)
-    archive = BASE / 'flite-source.tar.gz'
-    if not archive.exists():
-        with urllib.request.urlopen(URL, timeout=60) as response:
-            data = response.read(50_000_001)
-        if len(data) > 50_000_000:
-            raise RuntimeError('Oversized native dependency')
-        archive.write_bytes(data)
-    if archive.is_symlink() or hashlib.sha256(archive.read_bytes()).hexdigest() != SHA256:
+def verified_archive(base):
+    archive = base / 'flite-source.tar.gz'
+    if archive.is_symlink() or (archive.exists() and not archive.is_file()):
+        raise RuntimeError('Unsafe Flite source archive path')
+    if archive.is_file() and archive.stat().st_size <= 50_000_000:
+        with archive.open('rb') as stream:
+            if hashlib.file_digest(stream, 'sha256').hexdigest() == SHA256:
+                return archive
+    with urllib.request.urlopen(URL, timeout=60) as response:
+        data = response.read(50_000_001)
+    if len(data) > 50_000_000:
+        raise RuntimeError('Oversized native dependency')
+    if hashlib.sha256(data).hexdigest() != SHA256:
         raise RuntimeError('Pinned Flite source checksum mismatch')
+    fd, temp = tempfile.mkstemp(prefix='.flite-', dir=base)
+    try:
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(data)
+        os.replace(temp, archive)
+    finally:
+        Path(temp).unlink(missing_ok=True)
+    return archive
+
+
+def prepare():
+    BASE = owned_path('native-deps')
+    BASE.mkdir(parents=True, exist_ok=True)
+    archive = verified_archive(BASE)
     source = BASE / ('flite-' + COMMIT)
     prefix = BASE / 'flite-runtime'
     # Build from verified source in this invocation, not a leftover binary/report.

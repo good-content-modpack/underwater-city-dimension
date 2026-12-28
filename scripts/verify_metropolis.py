@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import re
-from verify_runtime_log import diagnostics
+from verify_runtime_log import diagnostics, native_messages, native_witnesses, passing_summaries
 
 SCENARIOS = ('bootstrap', 'collision', 'structure', 'restart-write', 'restart-read')
 TEST_ID = 'metropolisgametests.metropolisgenerationcontract'
@@ -25,10 +25,10 @@ def validate_native_witness(text, scenario, seed, palette='vanilla_core'):
     """Task-local native body only: never a closed wrapper/copy qualification."""
     if scenario not in SCENARIOS or palette not in ('vanilla_core', 'authored_modded'):
         raise ValueError('Unknown v12 scenario/palette')
-    tests = re.findall(r'ABYSSAL_NATIVE_TEST id=(\S+) result=(\S+) required=(\S+)', text)
-    if tests != [(TEST_ID, 'PASS', 'true')]:
+    tests = native_witnesses(text)
+    if tests != [(TEST_ID, 'PASS', 'true', 'metropolisgenerationcontract')]:
         raise ValueError('Exact v12 native test identity/result differs')
-    if re.findall(r'All (\d+) required tests passed :\)', text) != ['1']:
+    if passing_summaries(text) != ['1']:
         raise ValueError('Expected exactly one required v12 test summary')
     blocking = [row for row in diagnostics(text) if row['blocking']]
     if blocking:
@@ -40,8 +40,9 @@ def validate_native_witness(text, scenario, seed, palette='vanilla_core'):
     if (result.get('scenario') != scenario or result.get('version') != '12' or result.get('seed') != str(seed)
             or result.get('dimension') != 'underwater_city:abyssal'):
         raise ValueError('Native scenario/seed/version/canonical dimension mismatch')
-    palettes = re.findall(r'ABYSSAL_METROPOLIS_PALETTE profile=(\S+) version=12 seed=(-?\d+) verified=true', text)
-    if palettes != [(palette, str(seed))]:
+    marker = 'ABYSSAL_METROPOLIS_PALETTE '
+    palettes = [fields(message.removeprefix(marker)) for message in native_messages(text) if message.startswith(marker)]
+    if palettes != [dict(profile=palette, version='12', seed=str(seed), verified='true')]:
         raise ValueError('Missing/duplicate actual generator palette verification')
     if scenario == 'bootstrap':
         for key in ('loaded_chunks', 'forced_chunks', 'explicit_full_requests'):
@@ -87,10 +88,18 @@ def validate_native_witness(text, scenario, seed, palette='vanilla_core'):
                     or counts['sign_fixture_cells'] <= 0
                     or counts['sign_fixture_restored_cells'] != counts['sign_fixture_cells']):
                 raise ValueError('Incomplete v12 sign shape/support/negative/scope/restoration witness')
-        elif (result.get('persisted_edits') != '2' or result.get('control_intact') != 'true'
-              or result.get('sign_persisted') != 'true' or result.get('identity_persisted') != 'true'
-              or 'edited' not in result or 'built' not in result):
-            raise ValueError('Incomplete v12 persisted construction/destruction witness')
+        else:
+            if (result.get('persisted_edits') != '2' or result.get('control_intact') != 'true'
+                    or result.get('sign_persisted') != 'true' or result.get('identity_persisted') != 'true'):
+                raise ValueError('Incomplete v12 persisted construction/destruction witness')
+            positions = []
+            for key in ('edited', 'built'):
+                value = result.get(key, '')
+                if not re.fullmatch(r'0|-?[1-9][0-9]{0,18}', value) or not -(1 << 63) <= int(value) < (1 << 63):
+                    raise ValueError('Invalid persisted block position: ' + key)
+                positions.append(int(value))
+            if positions[0] == positions[1]:
+                raise ValueError('Persisted construction and destruction must be distinct')
     # Native records may not supply their own wrapper authority/source identity.
     result.pop('source_sha256', None)
     return dict(result, palette_profile=palette, wrapper_acceptance=False)

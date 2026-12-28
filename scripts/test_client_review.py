@@ -13,11 +13,12 @@ def records(messages, thread='Render thread'):
 
 
 def captures():
-    prepared=[f'ABYSSAL_REVIEW_PREPARED scene={i} explicit_full_chunks=9 max_in_flight=2' for i in range(16)]
-    lines=prepared+[f'ABYSSAL_REVIEW_CAPTURED scene={i} file=/fixture/{i}.png dimension=underwater_city:abyssal position=(1.0, 2.0, 3.0)' for i in range(16)]
+    lines=['ABYSSAL_REVIEW_NETWORK prefer_ipv6=false']
+    for i in range(16):
+        lines.append(f'ABYSSAL_REVIEW_PREPARED scene={i} explicit_full_chunks=9 max_in_flight=2')
+        lines.append(f'ABYSSAL_REVIEW_CAPTURED scene={i} file=/fixture/{i}.png dimension=underwater_city:abyssal position=(1.0, 2.0, 3.0)')
     lines.append('ABYSSAL_REVIEW_COMPLETE captures=16; human visual/gameplay acceptance remains pending')
     lines.append('ABYSSAL_REVIEW_TICKETS_RELEASED centers=6')
-    lines.append('ABYSSAL_REVIEW_NETWORK prefer_ipv6=false')
     return '\n'.join(lines)
 
 
@@ -31,6 +32,12 @@ class ClientReviewContracts(unittest.TestCase):
     def test_complete_order_required(self):
         self.assertEqual([],findings(captures()))
         self.assertTrue(findings(captures().replace('scene=7 ','scene=6 ')))
+        for old,new in (('max_in_flight=2','max_in_flight=20'),('centers=6','centers=60')):
+            self.assertTrue(findings(captures().replace(old,new,1)))
+        lines=captures().splitlines()
+        lines[1],lines[2]=lines[2],lines[1]
+        self.assertTrue(findings('\n'.join(lines)))
+        self.assertTrue(findings(captures()+'\nABYSSAL_REVIEW_TICKETS_RELEASED centers=60'))
 
     def test_unknown_diagnostic_blocks(self):
         self.assertTrue(findings(captures()+'\n[01:02:03] [Render thread/ERROR] [native/]: unexpected'))

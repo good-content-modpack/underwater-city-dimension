@@ -19,7 +19,8 @@ public final class MetropolisPlannerSafetyTest {
         aBlockedColdRegionDoesNotBlockWarmHitsAndSameKeyWorkIsCoalesced();
         failedRegionDoesNotPoisonTheCacheAndHitsKeepLruRetention();
         compactSeamMatchesFullRastersAndTheExactWaterOwnedMarks();
-        System.out.println("Planner safety units: 4 passed");
+        compactColumnMatchesEveryFullRasterCellIncludingExplicitAir();
+        System.out.println("Planner safety units: 5 passed");
     }
 
     private static void panelAndServiceGapSpansAreTranslationInvariantAcrossNegativeCoordinates() {
@@ -113,6 +114,22 @@ public final class MetropolisPlannerSafetyTest {
         expected.set(index(0,y,2));expected.set(index(15,y,6));expected.set(index(9,y,0));expected.set(index(11,y,15));
         assertEquals(expected,reference);
         assertEquals(expected,actual);
+    }
+
+    private static void compactColumnMatchesEveryFullRasterCellIncludingExplicitAir() {
+        int cx = -3, cz = -1, x0 = cx * 16, z0 = cz * 16;
+        var plan = new ChunkPlan(List.of(
+            new Placement("wall", new Box(x0 - 1, -3, z0 + 1, x0 + 8, 5, z0 + 9), Material.WALL),
+            new Placement("clear", new Box(x0, -2, z0 + 2, x0 + 6, 3, z0 + 6), Material.AIR),
+            new Placement("post", new Box(x0 + 1, 0, z0 + 3, x0 + 2, 8, z0 + 4), Material.FRAME)));
+        var full = plan.rasterize(cx, cz);
+        for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
+            byte[] traced = plan.rasterizeColumn(x0 + x, z0 + z);
+            assertEquals(MAX_Y - MIN_Y, traced.length);
+            for (int y = MIN_Y; y < MAX_Y; y++) assertEquals(full[index(x, y, z)], traced[y - MIN_Y]);
+        }
+        assertEquals((byte) Material.AIR.ordinal(), plan.rasterizeColumn(x0 + 1, z0 + 3)[-1 - MIN_Y]);
+        assertEquals((byte) -1, plan.rasterizeColumn(x0 + 15, z0 + 15)[-1 - MIN_Y]);
     }
 
     private static Placement cell(int chunkX,int chunkZ,int localX,int y,int localZ,Material material) {

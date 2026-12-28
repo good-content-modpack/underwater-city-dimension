@@ -8,11 +8,14 @@ import configparser
 import hashlib
 import io
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
+import tempfile
 import tomllib
 import zipfile
-from prepare_dependencies import prepare, metadata
+from prepare_dependencies import prepare
+from verify_canonical_package import CLASSES, require, validate_canonical_jar
 
 ROOT=Path(__file__).resolve().parents[1]
 from work_paths import owned_path
@@ -64,39 +67,75 @@ contains -Dabyssal.harness=true, and that cheats are enabled in the world.
 
 def validate_archive(path, expected):
     with zipfile.ZipFile(path) as z:
-        assert z.testzip() is None, 'Corrupt ZIP member'
+        require(z.testzip() is None, 'Corrupt ZIP member')
         names=z.namelist()
-        assert len(names)==len(set(names)), 'Duplicate members'
+        require(len(names)==len(set(names)) and set(names)==set(expected), 'Duplicate, extra, or missing ZIP members')
         for name in names:
             p=PurePosixPath(name)
-            assert not p.is_absolute() and '..' not in p.parts and '\\' not in name
-            assert not any(part in ('saves','logs','crash-reports','accounts.json') for part in p.parts)
+            require(not p.is_absolute() and '..' not in p.parts and '\\' not in name, f'Unsafe archive path: {name}')
+            require(not any(part in ('saves','logs','crash-reports','accounts.json') for part in p.parts), f'Private/runtime archive member: {name}')
         components=json.loads(z.read('mmc-pack.json'))['components']
-        assert {c['uid']:c['version'] for c in components}=={'net.minecraft':'1.20.1','net.minecraftforge':'47.4.13'}
+        require(len(components)==2 and {c['uid']:c['version'] for c in components}=={
+            'net.minecraft':'1.20.1','net.minecraftforge':'47.4.13'}, 'Unexpected Prism component versions')
         cfg=configparser.ConfigParser(); cfg.read_string(z.read('instance.cfg').decode())
-        assert cfg['General']['InstanceType']=='OneSix'
-        assert cfg['General']['JvmArgs']=='-Dabyssal.harness=true'
-        assert cfg['General'].getboolean('OverrideJavaArgs')
+        require(cfg['General']['InstanceType']=='OneSix' and cfg['General']['JvmArgs']=='-Dabyssal.harness=true'
+                and cfg['General'].getboolean('OverrideJavaArgs'), 'Incorrect Prism launch settings')
         for name,body in expected.items():
-            assert z.read(name)==body, f'Changed archive member: {name}'
+            require(z.read(name)==body, f'Changed archive member: {name}')
         io_cfg=tomllib.loads(z.read('.minecraft/config/c2me.toml').decode())['ioSystem']
-        assert io_cfg['replaceImpl']=='false' and io_cfg['async']=='false'
-        assert len([n for n in names if n.startswith('.minecraft/mods/')])==4
+        require(io_cfg['replaceImpl']=='false' and io_cfg['async']=='false', 'Incorrect C2ME IO settings')
+        require(len([n for n in names if n.startswith('.minecraft/mods/')])==4, 'Unexpected Prism mod closure')
+
+
+def validate_production_jar(body):
+    with zipfile.ZipFile(io.BytesIO(body)) as mod:
+        require(mod.testzip() is None, 'Corrupt runtime JAR')
+        validate_canonical_jar(mod)
+        for name, development in (("MetropolisChunkGenerator", b'markPosForPostprocessing'),
+                                  ("AbyssalChunkGenerator", b'fillFromNoise')):
+            generator=mod.read(CLASSES + name + '.class')
+            require(development not in generator and re.search(rb'm_[0-9]+_', generator),
+                    f'{name}: missing production SRG references or found development mappings')
+        mods=tomllib.loads(mod.read('META-INF/mods.toml').decode())['mods']
+        require([entry.get('modId') for entry in mods]==['underwater_city'], 'Unexpected runtime mod identity')
+
+
+def verify_build_binding(log, body):
+    source=re.findall(r'^Prototype source input SHA-256: ([a-f0-9]{64})$',log,re.MULTILINE)
+    digest=re.findall(r'^ABYSSAL_REOBF_JAR_SHA256 ([a-f0-9]{64})$',log,re.MULTILINE)
+    completed=re.findall(r'^ABYSSAL_WRAPPER_COMPLETE source_sha256=([a-f0-9]{64})$',log,re.MULTILINE)
+    require(re.search(r'^BUILD SUCCESSFUL(?: in .+)?$',log,re.MULTILINE)
+            and re.search(r'^> Task :reobfJar$',log,re.MULTILINE) and 'FAIL: authored inputs changed' not in log,
+            'Successful runtime reobfuscation is required')
+    require(len(source)==1 and source==completed, 'Need an unambiguous completed build source identity')
+    require(digest==[hashlib.sha256(body).hexdigest()], 'Runtime JAR does not match reobfuscation evidence')
+    return source[0]
+
+
+def publish_archive(output, entries):
+    output.parent.mkdir(parents=True,exist_ok=True)
+    if os.path.lexists(output):
+        raise FileExistsError('Do not overwrite an existing delivery')
+    fd, name=tempfile.mkstemp(prefix='.'+output.name+'.', suffix='.partial', dir=output.parent)
+    temporary=Path(name)
+    try:
+        with os.fdopen(fd, 'w+b') as stream, zipfile.ZipFile(stream,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+            for name,data in sorted(entries.items()):
+                info=zipfile.ZipInfo(name,date_time=(2026,1,1,0,0,0)); info.compress_type=zipfile.ZIP_DEFLATED
+                info.external_attr=0o100644<<16
+                z.writestr(info,data)
+        validate_archive(temporary,entries)
+        os.link(temporary,output)  # Atomic same-directory publication; never overwrite a competing file.
+    finally:
+        temporary.unlink()
+
 
 def package(jar, output, build_log):
-    log=build_log.read_text()
-    assert 'BUILD SUCCESSFUL' in log and '> Task :reobfJar' in log, 'Successful runtime reobfuscation is required'
-    assert 'FAIL: authored inputs changed' not in log
-    source_ids=re.findall(r'Prototype source input SHA-256: ([a-f0-9]{64})',log)
-    assert len(source_ids)==1, 'Need an unambiguous build source identity'
     body=jar.read_bytes()
-    with zipfile.ZipFile(io.BytesIO(body)) as mod:
-        assert mod.testzip() is None
-        assert 'com/goodcontent/underwatercity/planning/CityPlanner.class' in mod.namelist()
-        generator=mod.read('com/goodcontent/underwatercity/AbyssalChunkGenerator.class')
-        assert re.search(rb'm_[0-9]+_',generator), 'Missing production SRG references'
-        assert b'fillFromNoise' not in generator, 'Development-mapped generator cannot be exported'
-        assert tomllib.loads(mod.read('META-INF/mods.toml').decode())['mods'][0]['modId']=='underwater_city'
+    source_id=verify_build_binding(build_log.read_text(),body)
+    validate_production_jar(body)
+    if os.path.lexists(output):
+        raise FileExistsError('Do not overwrite an existing delivery')
     dependencies=prepare('structural')
     entries={'.minecraft/mods/'+jar.name:body}
     for path in dependencies:
@@ -113,18 +152,10 @@ def package(jar, output, build_log):
     entries['LICENSE-prototype.txt']=(ROOT/'LICENSE').read_bytes()
     entries['dependencies.lock.json']=(ROOT/'dependencies.lock.json').read_bytes()
     entries['CONTENTS.json']=(json.dumps({'schema':1,'purpose':'unvalidated standalone generation test',
-        'minecraft':'1.20.1','forge':'47.4.13','profile':'structural','build_source_input_sha256':source_ids[0],
+        'minecraft':'1.20.1','forge':'47.4.13','profile':'structural','build_source_input_sha256':source_id,
         'acceptance':{'prism_client':'pending','visual':'pending','gameplay':'pending','strict_native':'blocked'},
         'files':[{'path':name,'sha256':hashlib.sha256(data).hexdigest(),'bytes':len(data)} for name,data in sorted(entries.items())]},indent=2)+'\n').encode()
-    output.parent.mkdir(parents=True,exist_ok=True)
-    if output.exists():
-        raise FileExistsError('Do not overwrite an existing delivery')
-    with zipfile.ZipFile(output,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
-        for name,data in sorted(entries.items()):
-            info=zipfile.ZipInfo(name,date_time=(2026,1,1,0,0,0)); info.compress_type=zipfile.ZIP_DEFLATED
-            info.external_attr=0o100644<<16
-            z.writestr(info,data)
-    validate_archive(output,entries)
+    publish_archive(output,entries)
     print(f'PASS archive layout, hashes, dependency closure, production mappings and configs: {output}')
     print(f'Size: {output.stat().st_size} bytes; SHA-256: {hashlib.sha256(output.read_bytes()).hexdigest()}')
 

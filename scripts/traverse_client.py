@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import signal
 import socket
-import struct
+from native_png import png_dimensions
 import subprocess
 import time
 from review_client import ROOT, BASE, run, close, require_fresh_world, require_absent, client_preflight
@@ -69,8 +69,7 @@ def main():
     images=sorted(CAPTURES.glob('*.png'))
     if not images: raise RuntimeError('Native traversal did not capture any real player-eye images')
     for image in images:
-        header=image.read_bytes()[:24]
-        if header[:8]!=b'\x89PNG\r\n\x1a\n' or struct.unpack('>II',header[16:24])!=(1280,720):
+        if png_dimensions(image)!=(1280,720):
             raise RuntimeError('Invalid native player-eye framebuffer '+str(image))
     verify()
     print('PASS native movement/captures; agent image inspection and final human judgments remain separate')

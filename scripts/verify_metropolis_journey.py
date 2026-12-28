@@ -149,6 +149,38 @@ def distribution(values):
             'p95_ms': ordered[math.ceil(.95*len(ordered))-1]/1e6, 'max_ms': ordered[-1]/1e6}
 
 
+def require_station_proximity(goal, actual):
+    radius = 4.5 if goal['kind'] == 'BOARD' else 6
+    if (math.hypot(actual['x'] - goal['x'], actual['z'] - goal['z']) > radius
+            or abs(actual['y'] - goal['y']) > 2):
+        raise ValueError('Native rail action occurred away from the intended station')
+
+
+def passenger(row):
+    value = row.get('passenger')
+    if type(value) is not bool:
+        raise ValueError('Native server sample needs a Boolean passenger observation')
+    return value
+
+
+def chunk_counts(chunks, first_tick, last_tick):
+    loads = 0
+    unloads = 0
+    previous_tick = max(0, first_tick - 64)  # allow packet-backed cold loads before the first END sample
+    for row in chunks:
+        x, z, tick = (integer(row.get(key)) for key in ('x', 'z', 'tick'))
+        action = row.get('action')
+        if (max(abs(x), abs(z)) > 1_875_000 or not previous_tick <= tick <= last_tick + 1
+                or action not in ('LOAD', 'UNLOAD') or (action == 'UNLOAD' and tick < first_tick)):
+            raise ValueError('Invalid chunk coordinate, action or event outside the native journey window')
+        loads += action == 'LOAD'
+        unloads += action == 'UNLOAD'
+        previous_tick = tick
+    if not loads or not unloads:
+        raise ValueError('Real ordinary chunk load AND unload evidence required')
+    return loads, unloads
+
+
 def validate(root, mode, seed, palette='vanilla_core'):
     if mode not in ('walk', 'rail') or palette not in ('vanilla_core', 'authored_modded'):
         raise ValueError('Unknown journey mode/palette')
@@ -169,7 +201,7 @@ def validate(root, mode, seed, palette='vanilla_core'):
     for key in ('schema','seed','generator_version'):
         integer(copy.get(key))
     source = root / 'gametest/structural/world'
-    if (copy.get('kind') != 'client' or copy.get('mode') != 'explicit-fresh-writer-copy-not-same-path'
+    if (copy.get('schema') != 1 or copy.get('kind') != 'client' or copy.get('mode') != 'explicit-fresh-writer-copy-not-same-path'
             or copy.get('source_world') != str(source) or copy.get('target_world') != str(target)
             or copy.get('source_log') != str(boot_log) or copy.get('source_log_sha256') != sha(boot_log)
             or copy.get('source_sha256') != ids[0] or copy.get('seed') != seed
@@ -220,8 +252,11 @@ def validate(root, mode, seed, palette='vanilla_core'):
             raise ValueError('Server did not really stand at walk intention')
         if goal['kind'] in ('BOARD','EAST','WEST') and (actual.get('passenger') is not True or not re.fullmatch(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}', actual.get('cart',''))):
             raise ValueError('Real native passenger/cart witness missing')
-        if goal['kind'] == 'DISMOUNT' and (actual.get('passenger') is not False or actual.get('on_ground') is not True):
+        if goal['kind'] == 'DISMOUNT' and (actual.get('passenger') is not False or actual.get('on_ground') is not True
+                                               or actual.get('floor_supported') is not True):
             raise ValueError('Natural real dismount missing')
+        if goal['kind'] in ('BOARD', 'DISMOUNT'):
+            require_station_proximity(goal, actual)
         if goal['kind'] in ('EAST','WEST') and (abs(actual['x']-goal['x']) > 8 or abs(actual['z']-goal['z']) > 2):
             raise ValueError('Real inter-city destination arrival absent')
     samples = rows(out / 'server.jsonl', 36001 if mode == 'walk' else 18001)
@@ -234,11 +269,12 @@ def validate(root, mode, seed, palette='vanilla_core'):
         invariants(sample, baseline);xyz(sample)
         for key in ('seq','tick','forced_chunks','loaded_chunks','forge_tick_ns'):
             integer(sample.get(key))
+        riding = passenger(sample)
         if (sample.get('seq') != i or sample.get('dry_body') is not True or sample.get('body_clear') is not True
                 or number(sample.get('loaded_chunks')) <= 0 or number(sample.get('forge_tick_ns')) <= 0):
             raise ValueError('Missing continuous native body/loading/tick observation')
         if i:
-            limit = 4.5 if sample.get('passenger') != samples[i-1].get('passenger') else 2
+            limit = 4.5 if riding != passenger(samples[i-1]) else 2
             if sample['tick'] != samples[i-1]['tick']+1 or separation(sample,samples[i-1]) > limit:
                 raise ValueError('Native server sample gap/position discontinuity')
             distance += separation(sample,samples[i-1])
@@ -263,10 +299,7 @@ def validate(root, mode, seed, palette='vanilla_core'):
         if frame.get('seq') != i or number(frame.get('interval_ns')) <= 0:
             raise ValueError('Invalid actual frame interval sequence')
         frame_ns.append(frame['interval_ns'])
-    loads = sum(row.get('action') == 'LOAD' for row in chunks)
-    unloads = sum(row.get('action') == 'UNLOAD' for row in chunks)
-    if not loads or not unloads or any(row.get('action') not in ('LOAD','UNLOAD') for row in chunks):
-        raise ValueError('Real ordinary chunk load AND unload evidence required')
+    loads, unloads = chunk_counts(chunks, samples[0]['tick'], samples[-1]['tick'])
     legs = []
     if mode == 'rail':
         east, west = observed[2]['cart'], observed[6]['cart']

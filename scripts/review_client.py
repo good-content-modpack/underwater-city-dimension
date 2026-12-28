@@ -3,13 +3,13 @@
 import os
 from pathlib import Path
 import signal
-import struct
+from native_png import png_dimensions
 import subprocess
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
 from saved_world import closed_writer, copy_world_tree, tree_digest
-from work_paths import work_root
+from work_paths import require_absent, work_root
 from x11_auth import display_authority
 BASE = work_root()
 CAPTURES = BASE / 'client-captures'
@@ -40,13 +40,6 @@ def close(process):
 def deadline_exceeded(now, start, acquired, seconds):
     # Shared-cache contention is bounded independently, not gameplay/runtime time.
     return now>=(start+1200 if acquired is None else acquired+seconds)
-
-
-def require_absent(*paths):
-    """No evidence/save may be silently reused, truncated, moved or pruned."""
-    for path in paths:
-        if path.exists() or path.is_symlink():
-            raise FileExistsError(f'Refusing existing world/capture/log evidence: {path}; choose a NEW owned ABYSSAL_WORK_ROOT. Existing bytes are retained.')
 
 
 def client_preflight(base, captures, prefix):
@@ -130,8 +123,7 @@ def main():
     if len(images) != 16:
         raise RuntimeError('Native review incomplete: expected sixteen real framebuffers')
     for image in images:
-        header = image.read_bytes()[:24]
-        if header[:8] != b'\x89PNG\r\n\x1a\n' or struct.unpack('>II', header[16:24]) != (1280, 720):
+        if png_dimensions(image) != (1280, 720):
             raise RuntimeError('Invalid native framebuffer ' + str(image))
     from verify_client_review import verify
     verify()

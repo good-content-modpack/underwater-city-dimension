@@ -12,16 +12,21 @@ import subprocess
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-from work_paths import work_root, no_symlinks
-from review_client import require_absent
+from work_paths import work_root, no_symlinks, require_absent
 from saved_world import closed_writer, copy_world_tree, tree_digest
-OUT = work_root()
-MARKER = OUT / 'gametest/structural/restart-marker.dat'
+OUT = None
+MARKER = None
+
+
+def locations():
+    root = OUT if OUT is not None else work_root()
+    return root, MARKER if MARKER is not None else root / 'gametest/structural/restart-marker.dat'
 
 
 def copy_writer(reader_root):
     """Explicit restart-from-copy; writer save, marker and logs stay untouched."""
     require_absent(reader_root)
+    OUT, MARKER = locations()
     world = OUT / 'gametest/structural/world'
     no_symlinks(MARKER)
     info = MARKER.stat()
@@ -51,6 +56,7 @@ def copy_writer(reader_root):
 
 
 def run(phase, work=None):
+    OUT, _ = locations()
     command = [str(ROOT / 'scripts/gradle_isolated.sh'), 'verifyWorld',
                '-Pprofile=structural', '-PrestartPhase=' + phase]
     path = OUT / ('restart-' + phase + '.log')
@@ -87,6 +93,7 @@ def run(phase, work=None):
 
 
 def main():
+    OUT, MARKER = locations()
     OUT.mkdir(parents=True, exist_ok=True)
     # Fail before launching anything; never delete or overwrite a historical run.
     require_absent(MARKER, OUT / 'gametest/structural/world', OUT / 'gametest/structural/logs',

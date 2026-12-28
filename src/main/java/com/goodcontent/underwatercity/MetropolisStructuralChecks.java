@@ -32,16 +32,17 @@ public final class MetropolisStructuralChecks {
     private static void controls(GameTestHelper helper) {
         var world=helper.getLevel();var level=nativeLevel(world);
         BlockPos anchor=helper.absolutePos(BlockPos.ZERO),standing=anchor.above(),floating=anchor.offset(4,20,0);
-        FixturePlacement.set(world,anchor,Blocks.BEDROCK.defaultBlockState());
-        FixturePlacement.set(world,standing,Blocks.IRON_BLOCK.defaultBlockState());
-        FixturePlacement.set(world,floating,Blocks.IRON_BLOCK.defaultBlockState());
-        var context=level.getBlockContext(standing);
-        if(!context.hasBlockDefinition()||context.blockDefinition().physics().strength()!=3200000
-            ||!level.physics().physicsEngine().shouldForceBreakBlock(level,context,100000000))
-            throw new IllegalStateException("Finite destructible authored frame control missing/conflicted");
-        var result=level.physics().physicsEngine().processBlock(level,level.getBlockContext(floating),new BlockProcessingOptions(BlockProcessingDetail.NORMAL),ignored->{});
-        if(result!=ProcessedBlockOperation.FALL) throw new IllegalStateException("Unsupported frame control must fall, not be immune: "+result);
-        FixturePlacement.set(world,floating,Blocks.AIR.defaultBlockState());
+        try (var fixture=MetropolisFluidChecks.snapshotVacant(world,List.of(anchor,standing,floating))) {
+            fixture.set(anchor,Blocks.BEDROCK.defaultBlockState());
+            fixture.set(standing,Blocks.IRON_BLOCK.defaultBlockState());
+            fixture.set(floating,Blocks.IRON_BLOCK.defaultBlockState());
+            var context=level.getBlockContext(standing);
+            if(!context.hasBlockDefinition()||context.blockDefinition().physics().strength()!=3200000
+                ||!level.physics().physicsEngine().shouldForceBreakBlock(level,context,100000000))
+                throw new IllegalStateException("Finite destructible authored frame control missing/conflicted");
+            var result=level.physics().physicsEngine().processBlock(level,level.getBlockContext(floating),new BlockProcessingOptions(BlockProcessingDetail.NORMAL),ignored->{});
+            if(result!=ProcessedBlockOperation.FALL) throw new IllegalStateException("Unsupported frame control must fall, not be immune: "+result);
+        }
     }
     private static void log(String text) { com.mojang.logging.LogUtils.getLogger().info("ABYSSAL_METROPOLIS {} dimension={}",text,HarnessCommands.DIMENSION.location()); }
     private static final class Sweep {
@@ -52,9 +53,10 @@ public final class MetropolisStructuralChecks {
         int requested,loaded,column,cell,phase;long authored,checks,settlingChecks,settleStart;byte[] raster;boolean done,fluidStarted;
         MetropolisSignPhysicsChecks signControls;
         MetropolisSignPhysicsChecks.Receipt signReceipt;
+        final MetropolisFluidChecks fluid;
         final CityPlanner.Material[] materials=CityPlanner.Material.values();
         Sweep(GameTestHelper helper,ServerLevel world,RBPLevel nativeLevel) {
-            this.helper=helper;this.world=world;this.nativeLevel=nativeLevel;
+            this.helper=helper;this.world=world;this.nativeLevel=nativeLevel;this.fluid=new MetropolisFluidChecks(world);
             var generator=(MetropolisChunkGenerator)world.getChunkSource().getGenerator();planner=(MetropolisPlanner)generator.planner();palette=generator.paletteProfile();
             var b=planner.blueprint(0,0);
             // One-chunk explicit support-search margin; no hidden force-loading is counted as gameplay evidence.
@@ -62,10 +64,19 @@ public final class MetropolisStructuralChecks {
             for(var c:b.columns()) for(int dx=-1;dx<=1;dx++) for(int dz=-1;dz<=1;dz++) padded.add(new MetropolisBlueprint.ChunkColumn(c.x()+dx,c.z()+dz));
             columns=padded.stream().sorted(Comparator.comparingInt(MetropolisBlueprint.ChunkColumn::z).thenComparingInt(MetropolisBlueprint.ChunkColumn::x)).toList();
         }
-        void release() { try {if(signControls!=null)signControls.close();} finally {for(var p:owned) world.setChunkForced(p.x,p.z,false);owned.clear();} }
+        void release() {
+            try {fluid.close();}
+            finally {try {if(signControls!=null)signControls.close();}
+                finally {for(var p:owned) world.setChunkForced(p.x,p.z,false);owned.clear();}}
+        }
+        void fail(RuntimeException failure) {
+            done=true;
+            try {release();} catch(RuntimeException cleanup) {if(failure!=cleanup) failure.addSuppressed(cleanup);}
+            helper.fail(failure.toString());
+        }
         void start() {
-            helper.onEachTick(()->{if(done)return;try {step();}catch(RuntimeException error){done=true;release();helper.fail(error.toString());}});
-            helper.runAtTickTime(23998,()->{if(!done){done=true;release();helper.fail("Full v12 structural envelope timed out phase="+phase+" column="+column+" authored="+authored+" checks="+checks);}});
+            helper.onEachTick(()->{if(done)return;try {step();}catch(RuntimeException error){fail(error);}});
+            helper.runAtTickTime(23998,()->{if(!done)fail(new IllegalStateException("Full v12 structural envelope timed out phase="+phase+" column="+column+" authored="+authored+" checks="+checks));});
         }
         void physical(BlockPos pos) {
             var context=nativeLevel.getBlockContext(pos);
@@ -82,6 +93,7 @@ public final class MetropolisStructuralChecks {
             }
         }
         void step() {
+            fluid.tick(helper.getTick());
             var iterator=pending.entrySet().iterator();
             while(iterator.hasNext()) {var e=iterator.next();if(e.getValue().isDone()) {e.getValue().join().left().orElseThrow();var p=e.getKey();if(!world.getForcedChunks().contains(p.toLong())) {world.setChunkForced(p.x,p.z,true);owned.add(p);}loaded++;iterator.remove();}}
             while(pending.size()<2&&requested<columns.size()) {var c=columns.get(requested++);var p=new ChunkPos(c.x(),c.z());pending.put(p,world.getChunkSource().getChunkFuture(p.x,p.z,ChunkStatus.FULL,true));}
@@ -94,7 +106,7 @@ public final class MetropolisStructuralChecks {
                 signReceipt.requireVerified();
                 log("stage=sign-controls "+signReceipt.logFields());
             }
-            if(!fluidStarted) {var first=columns.get(0);MetropolisFluidChecks.start(helper,world,first.x(),first.z());fluidStarted=true;}
+            if(!fluidStarted) {var first=columns.get(0);fluid.start(helper.getTick(),first.x(),first.z());fluidStarted=true;}
             if(phase==1) {
                 long began=System.nanoTime();
                 for(int n=0;n<64&&(n==0||System.nanoTime()-began<20_000_000L);n++) {
@@ -133,12 +145,12 @@ public final class MetropolisStructuralChecks {
                     if(checks<100000||authored<checks)throw new IllegalStateException("Incomplete authored full-city envelope");
                     phase=1;settleStart=helper.getTick();log("stage=structure-settle authored_cells="+authored+" native_checks="+checks+" forced_chunks="+owned.size());
                 } else {
-                    MetropolisFluidChecks.requireVerified(world);
+                    fluid.requireVerified();
                     if(signReceipt==null)throw new IllegalStateException("Mandatory native sign controls missing");
                     signReceipt.requireVerified();
                     int loadedFinal=world.getChunkSource().getLoadedChunksCount();done=true;release();
                     if(!world.getForcedChunks().isEmpty())throw new IllegalStateException("Structural fixture leaked forced tickets");
-                    log("scenario=structure version=12 seed="+world.getSeed()+" authored_cells="+authored+" native_checks="+checks+" settled_ticks=1200 settling_checks="+settlingChecks+" coverage=full forced_fixture=true ordinary_loading=false owned_tickets=0 fluid_control=true generated_source_interfaces="+MetropolisChunkGenerator.postprocessedSources()+" requested_chunks="+columns.size()+" loaded_chunks_final="+loadedFinal+" "+signReceipt.logFields());
+                    log("scenario=structure version=12 seed="+world.getSeed()+" authored_cells="+authored+" native_checks="+checks+" settled_ticks=1200 settling_checks="+settlingChecks+" coverage=full forced_fixture=true ordinary_loading=false owned_tickets=0 fluid_control=true generated_source_interfaces="+MetropolisChunkGenerator.postprocessedSources(world)+" requested_chunks="+columns.size()+" loaded_chunks_final="+loadedFinal+" "+signReceipt.logFields());
                     helper.succeed();
                 }
             }

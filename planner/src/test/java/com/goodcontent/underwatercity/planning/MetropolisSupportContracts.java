@@ -370,14 +370,28 @@ public final class MetropolisSupportContracts {
         var expected=globalVicinity(b.placements(),x,z);require(expected.equals(MetropolisBlueprint.axisVicinity(b,x,z)),"actual helper equals old GLOBAL ordered List including duplicates for EVERY real side/interior/shed candidate");
         int cx=Math.floorDiv(x,16),cz=Math.floorDiv(z,16);require(b.chunk(cx,cz).placements().equals(constructorChunk(b.placements(),cx,cz)),"actual immutable constructor chunk index exact membership/order/subsequence");
     }
-    private static void checkIndexMutations(){
+    static void checkIndexMutations(){
         List<Placement> base=new ArrayList<>();for(int z=-32;z<=32;z+=16)for(int x=-32;x<=32;x+=16){Box box=new Box(x,-48,z,x+18,25,z+18);base.add(new Placement("control/roof/loading_shed/ridge/"+x+"/"+z,box,Material.FRAME));base.add(new Placement("latest/interior/"+x+"/"+z,box,Material.AIR));base.add(new Placement("glass/"+x+"/"+z,new Box(x,22,z,x+1,24,z+1),Material.GLASS));}
         base.add(new Placement("control/roof/loading_shed/ridge/wrong-material",new Box(-1,23,-1,2,25,2),Material.INDUSTRIAL_CLADDING));base.add(new Placement("control/roof/loading_shed/ridge/wrong-y",new Box(-1,24,-1,2,26,2),Material.FRAME));base.add(new Placement("wrong-owner/roof/loading_shed/ridge/0",new Box(-1,23,-1,2,25,2),Material.FRAME));base.add(new Placement("control/roof/not_loading_shed/ridge/0",new Box(-1,23,-1,2,25,2),Material.FRAME));base.add(new Placement("min",new Box(Integer.MIN_VALUE,-48,Integer.MIN_VALUE,Integer.MIN_VALUE+16,26,Integer.MIN_VALUE+16),Material.FRAME));base.add(new Placement("max",new Box(Integer.MAX_VALUE-16,-48,Integer.MAX_VALUE-16,Integer.MAX_VALUE,26,Integer.MAX_VALUE),Material.GLASS));base.add(base.get(0)); // Multiplicity matters, never sets or sorted merges.
         int[] coordinates={-33,-32,-31,-18,-17,-16,-15,-2,-1,0,1,2,14,15,16,17,30,31,32,33,-29999999,29999999,Integer.MIN_VALUE,Integer.MIN_VALUE+1,Integer.MAX_VALUE-1,Integer.MAX_VALUE};
         for(int mutation=0;mutation<6;mutation++){
             List<Placement> all=new ArrayList<>(base);Collections.rotate(all,mutation*13);if((mutation&1)!=0)Collections.reverse(all);
             var filtered=MetropolisBlueprint.loadingShedRidges(all);for(String owner:new String[]{"control","wrong-owner","missing"})for(int roofY:new int[]{0,22,23})require(all.stream().filter(p->p.id().startsWith(owner+"/roof/loading_shed/ridge/")&&p.material()==Material.FRAME&&p.box().y0()==roofY+1).toList().equals(filtered.stream().filter(p->p.id().startsWith(owner+"/roof/loading_shed/ridge/")&&p.material()==Material.FRAME&&p.box().y0()==roofY+1).toList()),"ridge prefilter owner/material/roofY/substring/order/multiplicity mutations");
-            for(int x:coordinates)for(int z:coordinates){int[] calls={0};var actual=MetropolisBlueprint.axisVicinity(all,(cx,cz)->{calls[0]++;require(cx==Math.floorDiv(x,16)&&cz==Math.floorDiv(z,16),"signed chunk provider coordinate");return constructorChunk(all,cx,cz);},x,z);var old=globalVicinity(all,x,z);require(actual.equals(old),"exact ordered old-global vicinity with overlaps/AIR/FRAME/GLASS/latest overwrites, signed/boundary/int overflow mutations");boolean local=Math.floorDiv(x-1,16)==Math.floorDiv(x+1,16)&&Math.floorDiv(z-1,16)==Math.floorDiv(z+1,16);require(calls[0]==(local?1:0),"cross-chunk fallback NEVER queries/merges local lists; original x±1 arithmetic");for(int y:new int[]{-49,-48,0,22,23,24,25})require(Objects.equals(foundationBefore(actual,x,y,z),foundationBefore(old,x,y,z)),"winning state/order retained including latest AIR and FRAME");}
+            for(int x:coordinates)for(int z:coordinates) {
+                int minX=(x-1)>>4,maxX=(x+1)>>4,minZ=(z-1)>>4,maxZ=(z+1)>>4;
+                Set<Long> calls=new HashSet<>();
+                var actual=MetropolisBlueprint.axisVicinity(all,(cx,cz)->{
+                    require(cx>=minX&&cx<=maxX&&cz>=minZ&&cz<=maxZ&&calls.add(key(cx,cz)),"one access per signed intersecting chunk");
+                    return java.util.stream.IntStream.range(0,all.size()).filter(i-> {
+                        Box b=all.get(i).box();
+                        return b.x0()>>4<=cx&&(b.x1()-1)>>4>=cx&&b.z0()>>4<=cz&&(b.z1()-1)>>4>=cz;
+                    }).toArray();
+                },x,z);
+                var old=globalVicinity(all,x,z);
+                require(actual.equals(old),"exact ordered old-global vicinity with overlaps/AIR/FRAME/GLASS/latest overwrites, signed/boundary/int overflow mutations");
+                require(calls.size()==(minX<=maxX&&minZ<=maxZ?(maxX-minX+1)*(maxZ-minZ+1):0),"crossing inspects at most four chunks; overflow retains original arithmetic");
+                for(int y:new int[]{-49,-48,0,22,23,24,25})require(Objects.equals(foundationBefore(actual,x,y,z),foundationBefore(old,x,y,z)),"winning state/order retained including latest AIR and FRAME");
+            }
         }
     }
     // Test-only copy of the EXACT production freeze expression; no private-field access/API.

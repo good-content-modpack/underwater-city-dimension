@@ -24,7 +24,9 @@ public final class MetropolisScenes {
         for(var district:b.layout().districts()) {
             var parcel=district.parcels().get(0);
             String kind=district.kind().name().toLowerCase(Locale.ROOT);
-            out.add(frontage(parcel,kind+"-frontage"));
+            // Exterior Works parcel zero is also the landmark; use its neighbor for the district frontage.
+            var frontageParcel=district.kind()==MetropolisLayout.DistrictKind.EXTERIOR_WORKS?district.parcels().get(1):parcel;
+            out.add(frontage(frontageParcel,kind+"-frontage"));
             var room=b.rooms().stream().filter(r->r.pieceId().equals(parcel.id())&&r.purpose().equals("circulation")).findFirst().orElseThrow();var p=room.standing();
             out.add(new Camera(kind+"-interior","player-height",p.x()+.5,p.y(),p.z()+.5,-90,8));
         }

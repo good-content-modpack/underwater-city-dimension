@@ -119,10 +119,37 @@ def diagnostics(text, classified=None):
     return rows
 
 
-NATIVE_TEST = re.compile(r'ABYSSAL_NATIVE_TEST id=([a-z0-9_.:-]+) result=(PASS|FAIL) required=(true|false)')
+NATIVE_TEST = re.compile(r'ABYSSAL_NATIVE_TEST id=([a-z0-9_.:-]+) result=(PASS|FAIL) required=(true|false)(?: native_id=([a-z0-9_.:-]+))?')
+SUMMARY = re.compile(r'All ([1-9][0-9]*) required tests passed(?: :\))?')
+
+
+def native_messages(text):
+    for line in text.splitlines():
+        record = RECORD.fullmatch(line)
+        yield record[5] if record else line
+
+
+def native_witnesses(text):
+    rows = []
+    for message in native_messages(text):
+        if 'ABYSSAL_NATIVE_TEST' not in message:
+            continue
+        match = NATIVE_TEST.fullmatch(message)
+        if match is None:
+            raise ValueError('Malformed native execution witness: ' + message)
+        rows.append(match.groups())
+    return rows
+
+
+def passing_summaries(text):
+    return [match[1] for message in native_messages(text) if (match := SUMMARY.fullmatch(message))]
+
 
 def execution_findings(text, expected_ids):
-    rows=NATIVE_TEST.findall(text)
+    try:
+        rows = [record[:3] for record in native_witnesses(text)]
+    except ValueError as failure:
+        return [str(failure)]
     expected=[(identity,'PASS','true') for identity in expected_ids]
     if not expected_ids or len(set(expected_ids))!=len(expected_ids) or sorted(rows)!=sorted(expected):
         return ['Native execution witnesses differ from exact authored required identities: '+str(rows)]
@@ -132,7 +159,7 @@ def findings(text, expected_tests, classified=None, expected_ids=None):
     issues = []
     if expected_tests <= 0:
         issues.append('Expected test count must be positive')
-    summaries = re.findall(r'All (\d+) required tests passed', text)
+    summaries = passing_summaries(text)
     if summaries != [str(expected_tests)]:
         issues.append(f'Expected one {expected_tests}-test passing summary; observed {summaries}')
     if expected_ids is not None:

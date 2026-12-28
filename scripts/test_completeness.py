@@ -2,8 +2,34 @@
 import copy
 import json
 from pathlib import Path
+import tempfile
 import unittest
+from scenario_contract import scenario
 from check_completeness import inspect,inspect_scenarios,REQUIRED_IDS,GATES,HUMAN_ID
+
+class ScenarioResolutionContracts(unittest.TestCase):
+    def test_missing_binding_and_last_native_annotation_refuse_execution(self):
+        with tempfile.TemporaryDirectory(dir=Path.home() / '.tmp') as directory:
+            root = Path(directory)
+            (root / 'harness').mkdir()
+            binding = root / 'NativeGameTests.java'
+            binding.write_text('@GameTest(template="empty") public static void proof() {}')
+            row = dict(id='native', gate=1, kind='native', profile='structural', implemented=True,
+                       bindings=[binding.name], tests=['nativegametests.proof'], expected_tests=1)
+            scenarios = root / 'harness/scenarios.json'
+            scenarios.write_text(json.dumps(dict(schema=1, scenarios=[row, dict(row, id='unrelated', bindings=['missing'])])))
+            self.assertEqual(row, scenario('native', root))
+            binding.write_text('public static void proof() {}')
+            with self.assertRaisesRegex(ValueError, 'identities differ'):
+                scenario('native', root)
+            binding.unlink()
+            with self.assertRaisesRegex(ValueError, 'missing scenario binding'):
+                scenario('native', root)
+            row['bindings'] = []
+            scenarios.write_text(json.dumps(dict(schema=1, scenarios=[row])))
+            with self.assertRaisesRegex(ValueError, 'not implemented'):
+                scenario('native', root)
+
 
 ROOT=Path(__file__).resolve().parents[1]
 BOUND='scripts/check_completeness.py'
@@ -65,6 +91,19 @@ class CompletenessContracts(unittest.TestCase):
             else:
                 with self.subTest(mutation=mutation),self.assertRaises(ValueError):
                     refs,_=inspect_scenarios(doc,ROOT); inspect(contract(),ROOT,scenarios=refs)
+    def test_retired_unreferenced_gaps_are_omitted_but_approved_corpus_stays_blocking(self):
+        doc=json.loads((ROOT/'harness/requirements.json').read_text())
+        scenarios_doc=json.loads((ROOT/'harness/scenarios.json').read_text())
+        for row in scenarios_doc['scenarios']:
+            if row['id'] in ('generation.restart','generation.corpus'):
+                row['bindings']=['missing-retired-binding']
+        referenced={name for row in doc['requirements'] for name in row['scenarios']}
+        self.assertNotIn('generation.restart',referenced)
+        self.assertIn('generation.corpus',referenced)
+        _,gaps=inspect_scenarios(scenarios_doc,ROOT,1,referenced)
+        self.assertFalse(any(gap.startswith('generation.restart:') for gap in gaps))
+        self.assertIn('generation.corpus: scenario not implemented',gaps)
+        self.assertIn('generation.corpus: missing scenario binding missing-retired-binding',gaps)
     def test_actual_contract_preserves_scope_and_reports_unimplemented_scenarios(self):
         refs,gaps=inspect_scenarios(json.loads((ROOT/'harness/scenarios.json').read_text()),ROOT)
         doc=json.loads((ROOT/'harness/requirements.json').read_text())

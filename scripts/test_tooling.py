@@ -73,6 +73,16 @@ class ToolingContracts(unittest.TestCase):
         link = libs / 'libflite.so'
         link.symlink_to('libflite.so.1')
         self.assertEqual(root, work_root(str(root)))
+        (root / 'native-deps/flite-build.log').write_text('synthetic')
+        unrelated = root / 'native-deps/unrelated.so'
+        unrelated.symlink_to('flite-build.log')
+        with self.assertRaisesRegex(ValueError, 'symlink'):
+            work_root(str(root))
+        unrelated.unlink()
+        link.unlink()
+        link.symlink_to('libflite.so.999')
+        with self.assertRaisesRegex(ValueError, 'symlink'):
+            work_root(str(root))
         link.unlink()
         link.symlink_to(self.base / 'outside.so')
         with self.assertRaisesRegex(ValueError, 'symlink'):
@@ -112,7 +122,8 @@ class ToolingContracts(unittest.TestCase):
         result = subprocess.run([str(ROOT / 'scripts/gradle_isolated.sh'), 'verifyGeneration'],
                                 env=env, capture_output=True, text=True, timeout=5)
         self.assertNotEqual(0, result.returncode)
-        self.assertIn('must be .runtime', result.stderr)
+        expected = 'must be .runtime' if ROOT.is_relative_to(Path.home().resolve()) else 'beneath HOME'
+        self.assertIn(expected, result.stderr)
         self.assertNotIn('Waiting for shared', result.stdout)
         self.assertFalse((ROOT / 'src/unsafe-runtime').exists())
 

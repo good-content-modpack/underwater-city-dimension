@@ -60,6 +60,15 @@ class RuntimeLogContract(unittest.TestCase):
         for text in (summary,summary+witness+witness,summary+witness.replace('author.case','unrelated.case'),summary+witness.replace('PASS','FAIL'),summary+witness.replace('required=true','required=false')):
             with self.subTest(text=text): self.assertTrue(findings(text,1,expected_ids=['author.case']))
         self.assertTrue(findings(summary+witness,1,expected_ids=['author.case','author.case']))
+    def test_malformed_witness_and_quoted_summary_cannot_qualify_native_run(self):
+        witness='ABYSSAL_NATIVE_TEST id=author.case result=PASS required=true native_id=author.case\n'
+        summary='All 1 required tests passed :)\n'
+        self.assertFalse(findings(summary+witness,1,expected_ids=['author.case']))
+        for text in ('Expected but never saw: '+summary+witness,
+                     summary+witness.replace('required=true','required=trueish'),
+                     summary+witness+'ABYSSAL_NATIVE_TEST id=extra invalid\n'):
+            with self.subTest(text=text):
+                self.assertTrue(findings(text,1,expected_ids=['author.case']))
     def test_native_dist_probe_is_not_silently_whitelisted(self):
         self.assertTrue(findings(GOOD+'[12Oct2026 00:20:13.839] [main/ERROR] [net.minecraftforge.fml.loading.RuntimeDistCleaner/DISTXFORM]: Attempted to load class net/minecraft/client/Options for invalid dist DEDICATED_SERVER\n',7))
 

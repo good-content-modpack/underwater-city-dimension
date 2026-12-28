@@ -44,6 +44,10 @@ public class CityPlanner {
         public byte[] rasterize(int chunkX, int chunkZ) {
             return rasterizeWindow(Math.multiplyExact(chunkX,16),Math.multiplyExact(chunkZ,16),16,16);
         }
+        /** Same final palette bytes as a full chunk raster, indexed only by y - MIN_Y. */
+        public byte[] rasterizeColumn(int x, int z) {
+            return rasterizeWindow(x, z, 1, 1);
+        }
         /** Same placement stream and unplanned background, compacted to one horizontal edge. */
         public byte[] rasterizeBorder(int chunkX,int chunkZ,ChunkBorder border) {
             return rasterizeWindow(Math.multiplyExact(chunkX,16)+border.x(0),Math.multiplyExact(chunkZ,16)+border.z(0),
@@ -69,6 +73,7 @@ public class CityPlanner {
     private final long seed;
     public CityPlanner(long seed) { this.seed = seed; }
     public int version() { return VERSION; }
+    private static long tile(int x,int z) { return ((long)x<<32)^(z&0xffffffffL); }
     private long hash(int x,int z,int salt) {
         long v=seed ^ ((long)x*0x9E3779B97F4A7C15L) ^ ((long)z*0xC2B2AE3D27D4EB4FL) ^ salt;
         v=(v^(v>>>30))*0xBF58476D1CE4E5B9L; v=(v^(v>>>27))*0x94D049BB133111EBL;
@@ -120,13 +125,27 @@ public class CityPlanner {
                     for(int x=x0;x<x1;x++) for(int y=y0;y<y1;y++) for(int z=z0;z<z1;z++) candidates.add(new Point(x,y,z));
                 }
             List<Placement> ribs=new ArrayList<>();
-            for(Point point:candidates) for(int i=out.size()-1;i>=0;i--) {
-                Placement finalPlacement=out.get(i);
-                if(!finalPlacement.box.contains(point.x,point.y,point.z)) continue;
-                boolean circulationOverwrite=circulationPrefixes.stream().anyMatch(finalPlacement.id::startsWith);
-                if(finalPlacement.material==Material.FRAME||circulationOverwrite) ribs.add(new Placement(prefix+"/route-rib-"+point.x+"-"+point.y+"-"+point.z,
-                        new Box(point.x,point.y,point.z,point.x+1,point.y+1,point.z+1),Material.FRAME));
-                break;
+            if(!candidates.isEmpty()) {
+                Map<Long,List<Placement>> relevant=new HashMap<>();
+                for(Point point:candidates) relevant.computeIfAbsent(tile(point.x>>4,point.z>>4),k->new ArrayList<>());
+                for(Placement placement:out) {
+                    Box b=placement.box;
+                    for(int z=b.z0>>4;z<=(b.z1-1)>>4;z++) for(int x=b.x0>>4;x<=(b.x1-1)>>4;x++) {
+                        var bucket=relevant.get(tile(x,z));
+                        if(bucket!=null) bucket.add(placement);
+                    }
+                }
+                for(Point point:candidates) {
+                    var bucket=relevant.get(tile(point.x>>4,point.z>>4));
+                    for(int i=bucket.size()-1;i>=0;i--) {
+                        Placement finalPlacement=bucket.get(i);
+                        if(!finalPlacement.box.contains(point.x,point.y,point.z)) continue;
+                        boolean circulationOverwrite=circulationPrefixes.stream().anyMatch(finalPlacement.id::startsWith);
+                        if(finalPlacement.material==Material.FRAME||circulationOverwrite) ribs.add(new Placement(prefix+"/route-rib-"+point.x+"-"+point.y+"-"+point.z,
+                                new Box(point.x,point.y,point.z,point.x+1,point.y+1,point.z+1),Material.FRAME));
+                        break;
+                    }
+                }
             }
             out.addAll(circulationClearance);
             out.addAll(ribs);
@@ -278,19 +297,16 @@ public class CityPlanner {
         b.finish();
         return new City(id,rx,rz,c,industrial?"industrial-civic":"residential",b.out,buildings,links);
     }
-    /** Canonical east/south edge ownership. Links use deterministic endpoints only. */
+    /** Only east-owned intercity edges have authored backing, headroom and usable rails. */
     public List<Placement> transport(int rx,int rz,boolean east) {
-        Point a=center(rx,rz),b=center(rx+(east?1:0),rz+(east?0:1));
-        Builder out=new Builder("edge:"+rx+":"+rz+":"+(east?"east":"south"));
-        Point bend=new Point(b.x,-32,a.z);
-        out.corridor("leg-x",a,bend);
-        if(!bend.equals(b)) out.corridor("leg-z",bend,b);
+        if(!east) throw new IllegalArgumentException("Only east intercity transit is supported");
+        Point a=center(rx,rz),b=center(rx+1,rz);
+        Builder out=new Builder("edge:"+rx+":"+rz+":east");
+        out.corridor("leg-x",a,b);
         for(int x=Math.min(a.x,b.x);x<=Math.max(a.x,b.x);x++) {
             out.box("rail-power-"+x,x,-32,a.z,1,1,1,Material.POWER);
             out.box("rail-x-"+x,x,-31,a.z,1,1,1,Material.RAIL_EAST);
         }
-        if(a.z!=b.z) for(int z=Math.min(a.z,b.z);z<=Math.max(a.z,b.z);z++)
-            out.box("rail-z-"+z,b.x,-31,z,1,1,1,Material.RAIL_SOUTH);
         out.finish();
         // Rails are placed after the corridor interior is carved.
         List<Placement> rails=out.out.stream().filter(p->p.material==Material.RAIL_EAST||p.material==Material.RAIL_SOUTH).toList();
@@ -319,29 +335,43 @@ public class CityPlanner {
         b.finish();
         return List.copyOf(b.out);
     }
+    private static boolean rail(Placement p) { return p.material==Material.RAIL_EAST||p.material==Material.RAIL_SOUTH; }
+    static boolean transitOverlayCell(Placement p) { return rail(p)||p.material==Material.POWER; }
+    static List<Placement> uniqueTransitWrites(List<Placement> edge) {
+        Set<Placement> seen=new HashSet<>();List<Placement> result=new ArrayList<>(edge.size());
+        for(int i=edge.size()-1;i>=0;i--) {
+            Placement p=edge.get(i);
+            if(!transitOverlayCell(p)||seen.add(p)) result.add(p);
+        }
+        Collections.reverse(result);return result;
+    }
+    static void appendTransitOverlay(List<Placement> result,List<Placement> track,String headroom) {
+        // Each cell is independent; duplicate authoring keeps the final writer and its relative order.
+        Map<Box,Placement> last=new LinkedHashMap<>();
+        for(Placement p:track) {last.remove(p.box);last.put(p.box,p);}
+        result.addAll(last.values());
+        for(Placement p:last.values()) if(rail(p)) {
+            Box b=p.box;
+            result.add(new Placement(p.id+headroom,new Box(b.x0,b.y1,b.z0,b.x1,b.y1+2,b.z1),Material.AIR));
+        }
+    }
     public ChunkPlan chunk(int chunkX,int chunkZ) {
         int x=Math.multiplyExact(chunkX,16),z=Math.multiplyExact(chunkZ,16);
         int rx=Math.floorDiv(x,REGION),rz=Math.floorDiv(z,REGION);
         List<Placement> edges=new ArrayList<>(),cities=new ArrayList<>();
         for(int dz=-1;dz<=1;dz++) for(int dx=-1;dx<=1;dx++) {
             int px=rx+dx,pz=rz+dz;
-            for(Placement p:transport(px,pz,true))
+            for(Placement p:uniqueTransitWrites(transport(px,pz,true)))
                 if(p.box.intersectsChunk(x,z)) edges.add(p);
             Point c=center(px,pz);
             if(Math.abs((long)c.x-x)<144&&Math.abs((long)c.z-z)<144)
                 for(Placement p:city(px,pz).placements) if(p.box.intersectsChunk(x,z)) cities.add(p);
         }
         // City interiors override incoming transit shells; no order-dependent writes.
-        List<Placement> rails=edges.stream().filter(p->p.material==Material.RAIL_EAST||p.material==Material.RAIL_SOUTH||p.material==Material.POWER).toList();
+        List<Placement> rails=edges.stream().filter(CityPlanner::transitOverlayCell).toList();
         edges.addAll(cities);
-        edges.addAll(rails);
-        // City foundation posts can cross the buried transit line. Restoring just
-        // the rail and its powered floor leaves a real obstruction above it.
-        // Transit is canonical: reserve two cells of headroom after all city writes.
-        for(Placement rail:rails) if(rail.material==Material.RAIL_EAST||rail.material==Material.RAIL_SOUTH) {
-            Box b=rail.box;
-            edges.add(new Placement(rail.id+"/headroom",new Box(b.x0,b.y1,b.z0,b.x1,b.y1+2,b.z1),Material.AIR));
-        }
+        // Restore backing, rail and clear headroom after all city writes.
+        appendTransitOverlay(edges,rails,"/headroom");
         return new ChunkPlan(edges);
     }
 }

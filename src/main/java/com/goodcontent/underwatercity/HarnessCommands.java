@@ -22,12 +22,20 @@ public final class HarnessCommands {
         event.getDispatcher().register(Commands.literal("abyssal").requires(s->s.hasPermission(2))
             .then(Commands.literal("enter").then(Commands.argument("city",IntegerArgumentType.integer(0,1)).executes(ctx->{
                 ServerLevel level=ctx.getSource().getServer().getLevel(DIMENSION);
-                if(level==null) throw new IllegalStateException("Abyssal Metropolis dimension is missing; fresh worlds only");
+                if(level==null) {
+                    ctx.getSource().sendFailure(Component.literal("Abyssal Metropolis dimension is missing; use a fresh v12 fixture."));
+                    return 0;
+                }
                 int city=IntegerArgumentType.getInteger(ctx,"city");
-                if(!(level.getChunkSource().getGenerator() instanceof MetropolisChunkGenerator generator))
-                    throw new IllegalStateException("Canonical Abyssal world must use Metropolis v12; old saves are unsupported");
+                if(!(level.getChunkSource().getGenerator() instanceof MetropolisChunkGenerator generator)) {
+                    ctx.getSource().sendFailure(Component.literal("This world does not use the Abyssal Metropolis v12 generator."));
+                    return 0;
+                }
                 CityPlanner.Point center=generator.planner().center(city,0);
-                ctx.getSource().getPlayerOrException().teleportTo(level,center.x()+0.5,1,center.z()+0.5,java.util.Set.of(),0,0);
+                if(!ctx.getSource().getPlayerOrException().teleportTo(level,center.x()+0.5,1,center.z()+0.5,java.util.Set.of(),0,0)) {
+                    ctx.getSource().sendFailure(Component.literal("Travel to Abyssal Metropolis was refused."));
+                    return 0;
+                }
                 ctx.getSource().sendSuccess(()->Component.literal("Entered Abyssal Metropolis city "+city+" (generator v12)."),false);
                 return 1;
             })))

@@ -21,6 +21,14 @@ def fixture():
     return Path(tempfile.mkdtemp(prefix='retention-contract-', dir=root))
 
 
+def stub_java(out):
+    java = out / 'fixture-sdk/bin/java'
+    java.parent.mkdir(parents=True)
+    java.write_text('#!/bin/sh\ntouch -- "${0}.invoked"\nexit 99\n')
+    java.chmod(0o700)
+    return java
+
+
 def snapshot(root):
     return {str(p.relative_to(root)): p.read_bytes() for p in root.rglob('*') if p.is_file() and not p.is_symlink()}
 
@@ -37,14 +45,16 @@ class EvidenceRetentionContracts(unittest.TestCase):
 
     def test_shared_cache_bad_opt_in_refused_before_gradle(self):
         out = fixture()
+        java = stub_java(out)
         env = dict(os.environ, ABYSSAL_WORK_ROOT=str(out / 'runtime'),
                    ABYSSAL_SHARED_GRADLE_CACHE='arbitrary-cache-path',
-                   JAVA_HOME=str(Path.home() / '.sdkman/candidates/java/17.0.17-tem'))
+                   JAVA_HOME=str(java.parent.parent))
         result = subprocess.run([str(review.ROOT / 'scripts/gradle_isolated.sh'), 'help'],
                                 env=env, capture_output=True, text=True, timeout=5)
         self.assertEqual(2, result.returncode)
         self.assertIn('must be true or false', result.stderr)
         self.assertNotIn('Waiting for shared', result.stdout)
+        self.assertFalse(java.with_suffix('.invoked').exists())
 
     def test_shared_cache_symlink_refused_before_gradle(self):
         out = fixture()
@@ -54,15 +64,17 @@ class EvidenceRetentionContracts(unittest.TestCase):
         target.mkdir()
         (target / 'keep').write_bytes(b'unchanged')
         (home / '.gradle').symlink_to(target, target_is_directory=True)
+        java = stub_java(out)
         env = dict(os.environ, HOME=str(home), ABYSSAL_WORK_ROOT=str(home / 'runtime'),
                    ABYSSAL_SHARED_GRADLE_CACHE='true',
-                   JAVA_HOME=str(Path.home() / '.sdkman/candidates/java/17.0.17-tem'))
+                   JAVA_HOME=str(java.parent.parent))
         result = subprocess.run([str(review.ROOT / 'scripts/gradle_isolated.sh'), 'help'],
                                 env=env, capture_output=True, text=True, timeout=5)
         self.assertNotEqual(0, result.returncode)
         self.assertIn('symlink', result.stderr)
         self.assertNotIn('Waiting for shared', result.stdout)
         self.assertEqual(b'unchanged', (target / 'keep').read_bytes())
+        self.assertFalse(java.with_suffix('.invoked').exists())
 
     def test_existing_console_log_refused_before_spawn(self):
         out = fixture()
