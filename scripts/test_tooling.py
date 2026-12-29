@@ -88,6 +88,21 @@ class ToolingContracts(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'symlink'):
             work_root(str(root))
 
+    def test_forge_root_log_sinks_are_not_authored_inputs(self):
+        root = self.base / 'repo'
+        logs = root / 'logs'
+        logs.mkdir(parents=True)
+        before = source_identity(root, root / '.runtime')
+        for name in ('latest.log', 'debug.log'):
+            (logs / name).write_text('generated')
+        self.assertEqual(before, source_identity(root, root / '.runtime'))
+        (logs / 'other.log').write_text('not a known sink')
+        self.assertNotEqual(before, source_identity(root, root / '.runtime'))
+        (logs / 'other.log').unlink()
+        (root / 'src/logs').mkdir(parents=True)
+        (root / 'src/logs/latest.log').write_text('authored')
+        self.assertNotEqual(before, source_identity(root, root / '.runtime'))
+
     def test_generated_state_does_not_change_source_identity(self):
         root = self.base / 'repo'
         root.mkdir()

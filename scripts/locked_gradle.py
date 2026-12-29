@@ -21,6 +21,10 @@ def source_identity(root, output_root):
         for name in sorted(files):
             path = base / name
             relative = path.relative_to(root)
+            # Forge initializes these log sinks on the first clean Gradle run.
+            # They are outputs, not authored resources or verification inputs.
+            if base == root / 'logs' and name in ('latest.log', 'debug.log'):
+                continue
             digest.update(relative.as_posix().encode() + b'\0' + path.read_bytes())
     return digest.hexdigest()
 
