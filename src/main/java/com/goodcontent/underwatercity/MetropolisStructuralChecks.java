@@ -33,8 +33,15 @@ public final class MetropolisStructuralChecks {
         var world=helper.getLevel();var level=nativeLevel(world);
         // Relative zero is the live GameTest structure block. Use interior air
         // above it and retain the loaded, vacant, block-entity-free checks.
-        BlockPos anchor=helper.absolutePos(new BlockPos(1,1,1)),standing=anchor.above(),floating=anchor.offset(4,20,0);
-        try (var fixture=MetropolisFluidChecks.snapshotVacant(world,List.of(anchor,standing,floating))) {
+        BlockPos anchor=helper.absolutePos(new BlockPos(1,1,1)),standing=anchor.above();
+        // The underground GameTest clearing can end against a deepslate wall.
+        // A vacant cell there can still have lateral support. Require an air
+        // shell around the entire falling control, including diagonal contacts.
+        BlockPos floating=new BlockPos(anchor.getX()+4,240,anchor.getZ());
+        var cells=new ArrayList<>(List.of(anchor,standing));
+        for(BlockPos pos:BlockPos.betweenClosed(floating.offset(-1,-1,-1),floating.offset(1,1,1)))
+            cells.add(pos.immutable());
+        try (var fixture=MetropolisFluidChecks.snapshotVacant(world,cells)) {
             fixture.set(anchor,Blocks.BEDROCK.defaultBlockState());
             fixture.set(standing,Blocks.IRON_BLOCK.defaultBlockState());
             fixture.set(floating,Blocks.IRON_BLOCK.defaultBlockState());
