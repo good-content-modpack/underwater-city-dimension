@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 import subprocess
+import tomllib
 import unittest
 from unittest.mock import patch
 import prepare_harness as harness
@@ -125,6 +126,8 @@ class EvidenceRetentionContracts(unittest.TestCase):
         with patch.object(harness, 'BASE', out), patch.object(harness, 'prepare'), contextlib.redirect_stdout(io.StringIO()), patch.dict(os.environ, ABYSSAL_ACCEPT_EULA='true', ABYSSAL_PREPARE_TARGET='gametest'):
             harness.prepare_inputs('structural')
             world = out / 'gametest/structural/world'
+            fml = tomllib.loads((world.parent / 'config/fml.toml').read_text())
+            self.assertEqual(1, fml['maxThreads'], 'Create must load serially as in the pack')
             self.assertTrue((world / 'datapacks/abyssal-control/pack.mcmeta').is_file())
             (world / 'level.dat').write_bytes(b'just created seed')
             log = out / 'gametest/structural/logs/latest.log'
