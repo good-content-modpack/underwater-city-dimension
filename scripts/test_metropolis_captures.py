@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 import struct
-import tempfile
+from synthetic_case import SyntheticCase, scratch
 import unittest
 import zlib
 from verify_metropolis_captures import SCENES, allocated_region, full_chunk_nbt, validate, png_dimensions
@@ -29,7 +29,7 @@ def chunk_body(x, z, status=b'minecraft:full'):
 def fixture():
     base = Path.home() / '.tmp/abyssal-metropolis-synthetic'
     base.mkdir(parents=True, exist_ok=True)
-    root = Path(tempfile.mkdtemp(prefix='capture-', dir=base))
+    root = scratch(base, 'capture-')
     out = root / 'metropolis-captures'
     out.mkdir()
     lines = ['Prototype source input SHA-256: ' + 'a' * 64]
@@ -60,7 +60,7 @@ def fixture():
     return root
 
 
-class MetropolisCaptureContracts(unittest.TestCase):
+class MetropolisCaptureContracts(SyntheticCase):
     def test_complete_synthetic_inventory_is_scoped_not_visual_acceptance(self):
         root = fixture()
         result = validate(root, 7182)

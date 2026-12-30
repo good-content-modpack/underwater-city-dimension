@@ -4,7 +4,7 @@ import contextlib
 import io
 import os
 from pathlib import Path
-import tempfile
+from synthetic_case import SyntheticCase, scratch
 import subprocess
 import tomllib
 import unittest
@@ -18,8 +18,7 @@ import verify_restart as restart
 def fixture():
     root = Path.home() / '.tmp/abyssal-synthetic-evidence'
     root.mkdir(parents=True, exist_ok=True)
-    # Retain synthetic evidence rather than automatically pruning it.
-    return Path(tempfile.mkdtemp(prefix='retention-contract-', dir=root))
+    return scratch(root, 'retention-contract-')
 
 
 def stub_java(out):
@@ -34,7 +33,21 @@ def snapshot(root):
     return {str(p.relative_to(root)): p.read_bytes() for p in root.rglob('*') if p.is_file() and not p.is_symlink()}
 
 
-class EvidenceRetentionContracts(unittest.TestCase):
+class EvidenceRetentionContracts(SyntheticCase):
+    def test_only_successful_contract_scratch_is_retired(self):
+        paths = []
+        class Inner(SyntheticCase):
+            def runTest(inner):
+                paths.append(fixture())
+                inner.assertTrue(paths[-1].is_dir())
+                if len(paths) == 2:
+                    inner.fail('intentional control')
+        self.assertTrue(Inner().run().wasSuccessful())
+        self.assertFalse(paths[0].exists())
+        self.assertFalse(Inner().run().wasSuccessful())
+        self.assertTrue(paths[1].is_dir())
+        paths[1].rmdir()  # empty control fixture, not native evidence
+
     def setUp(self):
         # These synthetic cases choose their own fresh/legacy scenarios below.
         # A real v12 reader's inherited selector must not admit their mock BASE

@@ -5,7 +5,7 @@ import json
 import math
 import os
 from pathlib import Path
-import tempfile
+from synthetic_case import SyntheticCase, scratch
 import unittest
 from unittest.mock import patch
 import metropolis_runtime as runtime
@@ -37,7 +37,7 @@ def boot_log():
 
 def fixture(mode='walk'):
     base=Path.home()/'.tmp/abyssal-metropolis-journey-synthetic';base.mkdir(parents=True,exist_ok=True)
-    root=Path(tempfile.mkdtemp(prefix=mode+'-',dir=base));runtime.work_root(str(root))
+    root=scratch(base,mode+'-');runtime.work_root(str(root))
     source=root/'gametest/structural/world';source.mkdir(parents=True)
     (source/'level.dat').write_bytes(b'SYNTHETIC non-Minecraft test fixture; NOT native evidence')
     (source/'session.lock').write_bytes(b'lock')
@@ -96,7 +96,7 @@ def fixture(mode='walk'):
     return root
 
 
-class JourneyContracts(unittest.TestCase):
+class JourneyContracts(SyntheticCase):
     def test_both_complete_synthetic_execution_contracts(self):
         for mode in ('walk','rail'):
             result=verifier.validate(fixture(mode),mode,SEED,PALETTE)

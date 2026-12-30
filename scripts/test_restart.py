@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import tempfile
 import unittest
+from synthetic_case import SyntheticCase, scratch
 from unittest.mock import patch
 import verify_restart as driver
 import prepare_harness as harness
@@ -17,11 +18,10 @@ BASE = Path.home() / '.tmp/abyssal-synthetic-evidence'
 
 def fixture():
     BASE.mkdir(parents=True, exist_ok=True)
-    # Deliberately retain synthetic evidence on success/failure.
-    return Path(tempfile.mkdtemp(prefix='restart-contract-', dir=BASE))
+    return scratch(BASE, 'restart-contract-')
 
 
-class RestartContracts(unittest.TestCase):
+class RestartContracts(SyntheticCase):
     def exercise(self, changed_source=False, changed_marker=False, out=None):
         out = fixture() if out is None else out
         marker = out / 'gametest/structural/restart-marker.dat'

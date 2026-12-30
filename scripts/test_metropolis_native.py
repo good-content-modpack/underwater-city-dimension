@@ -4,7 +4,7 @@ import json
 import re
 import os
 from pathlib import Path
-import tempfile
+from synthetic_case import SyntheticCase, scratch
 import subprocess
 import sys
 import select
@@ -42,11 +42,11 @@ def raw_native_log(scenario='bootstrap', seed=7182, palette='vanilla_core'):
 def fixture():
     base = Path.home() / '.tmp/abyssal-metropolis-synthetic'
     base.mkdir(parents=True, exist_ok=True)
-    # Retain synthetic success/failure evidence outside real managed runtimes.
-    return Path(tempfile.mkdtemp(prefix='native-', dir=base))
+    # Retain failed synthetic evidence outside real managed runtimes.
+    return scratch(base, 'native-')
 
 
-class MetropolisNativeContracts(unittest.TestCase):
+class MetropolisNativeContracts(SyntheticCase):
     def test_canonical_identity_and_restart_sign_witnesses_cannot_be_grandfathered(self):
         for scenario in SCENARIOS:
             text=fixture_log(scenario)
